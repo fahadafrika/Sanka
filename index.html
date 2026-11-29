@@ -469,13 +469,26 @@ function calcMargin(sell, cost) {
 const LOW_STOCK = 10;
 const isLowQty = q => q > 0 && q < LOW_STOCK;
 
-// Each way an item is sold (loose / box) with its own qty + prices
+// What the bigger unit is packed in, and what can be inside a pack
+const PACK_TYPES    = { Box:"🗃️", Bundle:"🧺", Plastic:"🛍️" };
+const CONTENT_TYPES = ["items", "sachets", "packets", "bottles", "cans", "pieces"];
+const packOf = item => PACK_TYPES[item.packType] ? item.packType : "Box";
+// "24 cans", "1 can"
+function insideLabel(count, content) {
+    if (!count) return null;
+    const word = content || "items";
+    return `${count} ${count === 1 ? word.replace(/s$/, "") : word}`;
+}
+
+// Each way an item is sold (loose / box) with its own qty + prices + what's inside
 function getUnits(item) {
-    const loose = { key:"loose", label:"📦 Loose", qty:item.quantity, sell:item.sellPrice, cost:item.costPrice, accent:"#60a5fa" };
+    const pack  = packOf(item);
+    const box   = { key:"box", label:`${PACK_TYPES[pack]} ${pack}`, per:item.unitsPerBox, perContent:item.boxContent, accent:"#a78bfa" };
+    const loose = { key:"loose", label:"📦 Loose", qty:item.quantity, sell:item.sellPrice, cost:item.costPrice, per:item.looseCount, perContent:item.looseContent, accent:"#60a5fa" };
     if (item.saleType === "Both")
-        return [ loose, { key:"box", label:"🗃️ Box", qty:item.boxQuantity||0, sell:item.boxSellPrice, cost:item.boxCostPrice, per:item.unitsPerBox, accent:"#a78bfa" } ];
+        return [ loose, { ...box, qty:item.boxQuantity||0, sell:item.boxSellPrice, cost:item.boxCostPrice } ];
     if (item.saleType === "Box")
-        return [ { key:"box", label:"🗃️ Box", qty:item.quantity, sell:item.sellPrice, cost:item.costPrice, per:item.unitsPerBox, accent:"#a78bfa" } ];
+        return [ { ...box, qty:item.quantity, sell:item.sellPrice, cost:item.costPrice } ];
     return [ loose ];
 }
 function isLowStock(item) {
@@ -650,7 +663,7 @@ function mountInventory(canEdit) {
         const [image, setImage] = useState(currentImage || null);
         const [imageChanged, setImageChanged] = useState(false);
         const [form, setForm] = useState(isAdd
-            ? { name:"", category:"", quantity:"", sellPrice:"", costPrice:"", boxQuantity:"", boxSellPrice:"", boxCostPrice:"", unitsPerBox:"", priceUp:false, saleType:"Loose", flavors:[] }
+            ? { name:"", category:"", quantity:"", sellPrice:"", costPrice:"", boxQuantity:"", boxSellPrice:"", boxCostPrice:"", unitsPerBox:"", boxContent:"items", packType:"Box", looseCount:"", looseContent:"items", priceUp:false, saleType:"Loose", flavors:[] }
             : {
                 name:      modal.item.name,
                 category:  modal.item.category  || "",
@@ -661,6 +674,10 @@ function mountInventory(canEdit) {
                 boxSellPrice: modal.item.boxSellPrice != null ? String(modal.item.boxSellPrice) : "",
                 boxCostPrice: modal.item.boxCostPrice != null ? String(modal.item.boxCostPrice) : "",
                 unitsPerBox:  modal.item.unitsPerBox  != null ? String(modal.item.unitsPerBox)  : "",
+                boxContent:   modal.item.boxContent   || "items",
+                packType:     packOf(modal.item),
+                looseCount:   modal.item.looseCount   != null ? String(modal.item.looseCount)   : "",
+                looseContent: modal.item.looseContent || "items",
                 priceUp:  modal.item.priceUp    || false,
                 saleType:  modal.item.saleType   || "Loose",
                 flavors:   modal.item.flavors    ? modal.item.flavors.map(f=>({...f})) : [],
@@ -716,16 +733,45 @@ function mountInventory(canEdit) {
                 )
             );
         }
+        // "How many inside" + "What's inside" (sachets, bottles, cans…)
+        function insideRow(countKey, contentKey, countLabel, placeholder) {
+            return e("div", { style:{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10, marginBottom:12 }},
+                numInput(countLabel, countKey, placeholder),
+                e("div", null,
+                    e("label", { style:S.label }, "What's inside"),
+                    e("select", { value:form[contentKey] || "items", onChange:ev=>setForm({...form,[contentKey]:ev.target.value}), style:{ ...S.input, colorScheme:"dark", cursor:"pointer" }},
+                        CONTENT_TYPES.map(c => e("option", { key:c, value:c, style:{ background:"#16161f", color:"white" }}, c[0].toUpperCase() + c.slice(1)))
+                    )
+                )
+            );
+        }
+        // Box / Bundle / Plastic picker for the bigger unit
+        function packTypeRow(accent) {
+            return e("div", { style:{ marginBottom:12 }},
+                e("label", { style:S.label }, "Packed in"),
+                e("div", { style:{ display:"flex", gap:6 }},
+                    Object.keys(PACK_TYPES).map(p => {
+                        const on = form.packType === p;
+                        return e("button", { key:p, type:"button", onClick:()=>setForm({...form,packType:p}), style:{ flex:1, padding:"9px 6px", borderRadius:10, cursor:"pointer", fontWeight:700, fontSize:13, border:`1px solid ${on?accent:"rgba(255,255,255,0.1)"}`, background:on?`${accent}26`:"rgba(255,255,255,0.04)", color:on?"white":"rgba(255,255,255,0.5)" }}, `${PACK_TYPES[p]} ${p}`);
+                    })
+                )
+            );
+        }
         // One block per way the item is sold (loose / box), each with its own qty and prices
         function unitSection({ title, accent, qtyKey, sellKey, costKey, perBox }) {
             const m = calcMargin(form[sellKey], form[costKey]);
             const good = m !== null && parseFloat(m) >= 20;
+            const pack = form.packType || "Box";
+            const packWord = pack === "Box" ? "boxes" : pack.toLowerCase() + "s";
             return e("div", { style:{ border:`1px solid ${accent}40`, background:`${accent}0d`, borderRadius:14, padding:"14px 14px 2px", marginBottom:14 }},
                 e("div", { style:{ fontWeight:800, fontSize:13, color:accent, marginBottom:12 }}, title),
-                e("div", { style:{ display:"grid", gridTemplateColumns:perBox?"1fr 1fr":"1fr", gap:10, marginBottom:12 }},
-                    numInput(perBox ? "Boxes in stock" : "Quantity", qtyKey, "0"),
-                    perBox && numInput("Units per box", "unitsPerBox", "e.g. 24")
+                perBox && packTypeRow(accent),
+                e("div", { style:{ marginBottom:12 }},
+                    numInput(perBox ? `${packWord[0].toUpperCase() + packWord.slice(1)} in stock` : "Quantity", qtyKey, "0")
                 ),
+                perBox
+                    ? insideRow("unitsPerBox", "boxContent", `How many in each ${pack.toLowerCase()}`, "e.g. 24")
+                    : insideRow("looseCount", "looseContent", "How many inside (optional)", "e.g. 10"),
                 e("div", { style:{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10, marginBottom:12 }},
                     priceInput("Selling Price", sellKey),
                     priceInput("Cost Price", costKey)
@@ -763,16 +809,16 @@ function mountInventory(canEdit) {
                     e("div", { style:{ display:"flex", gap:8 }},
                         SALE_TYPES.map(type =>
                             e("button", { key:type, onClick:()=>setSaleType(type), style:saleTypeBtnStyle(type) },
-                                type === "Loose" ? "📦 Loose" : type === "Box" ? "🗃️ Box" : "📦🗃️ Both"
+                                type === "Loose" ? "📦 Loose" : type === "Box" ? `${PACK_TYPES[form.packType] || "🗃️"} ${form.packType || "Box"}` : `📦${PACK_TYPES[form.packType] || "🗃️"} Both`
                             )
                         )
                     )
                 ),
 
-                // ── STOCK + PRICES (separate for loose and box) ─────────
+                // ── STOCK + PRICES (separate for loose and box/bundle/plastic) ─────────
                 form.saleType !== "Box" && unitSection({ title:"📦 Loose — single units", accent:"#60a5fa", qtyKey:"quantity", sellKey:"sellPrice", costKey:"costPrice" }),
-                form.saleType === "Box" && unitSection({ title:"🗃️ Whole Box", accent:"#a78bfa", qtyKey:"quantity", sellKey:"sellPrice", costKey:"costPrice", perBox:true }),
-                form.saleType === "Both" && unitSection({ title:"🗃️ Whole Box", accent:"#a78bfa", qtyKey:"boxQuantity", sellKey:"boxSellPrice", costKey:"boxCostPrice", perBox:true }),
+                form.saleType === "Box" && unitSection({ title:`${PACK_TYPES[form.packType] || "🗃️"} Whole ${form.packType || "Box"}`, accent:"#a78bfa", qtyKey:"quantity", sellKey:"sellPrice", costKey:"costPrice", perBox:true }),
+                form.saleType === "Both" && unitSection({ title:`${PACK_TYPES[form.packType] || "🗃️"} Whole ${form.packType || "Box"}`, accent:"#a78bfa", qtyKey:"boxQuantity", sellKey:"boxSellPrice", costKey:"boxCostPrice", perBox:true }),
 
                 // toggles
                 e(ToggleRow, { on:form.priceUp, onClick:()=>setForm({...form,priceUp:!form.priceUp}), label:"Item Price Increased", sub:"Flag this item's overall price went up" }),
@@ -893,7 +939,12 @@ function mountInventory(canEdit) {
                 boxQuantity:  isBoth ? boxQty : null,
                 boxSellPrice: isBoth && form.boxSellPrice ? parseFloat(form.boxSellPrice) : null,
                 boxCostPrice: isBoth && form.boxCostPrice ? parseFloat(form.boxCostPrice) : null,
-                unitsPerBox:  form.saleType !== "Loose" && form.unitsPerBox ? parseInt(form.unitsPerBox) : null,
+                unitsPerBox:  form.saleType !== "Loose" && parseInt(form.unitsPerBox) > 0 ? parseInt(form.unitsPerBox) : null,
+                boxContent:   form.saleType !== "Loose" ? (form.boxContent || "items") : null,
+                packType:     form.saleType !== "Loose" ? (form.packType || "Box") : null,
+                // how many sachets / items are inside one loose unit (blank = not shown)
+                looseCount:   form.saleType !== "Box" && parseInt(form.looseCount) > 0 ? parseInt(form.looseCount) : null,
+                looseContent: form.saleType !== "Box" && parseInt(form.looseCount) > 0 ? (form.looseContent || "items") : null,
                 priceUp:    form.priceUp,
                 saleType:   form.saleType || "Loose",
                 outOfStock: isBoth ? (qty === 0 && boxQty === 0) : qty === 0,
@@ -1083,7 +1134,9 @@ function mountInventory(canEdit) {
                                             const bg     = done ? "rgba(239,68,68,0.1)"  : uLow ? "rgba(250,204,21,0.1)"  : `${u.accent}14`;
                                             const border = done ? "rgba(239,68,68,0.35)" : uLow ? "rgba(250,204,21,0.35)" : u.accent+"40";
                                             return e("div", { key:u.key, style:{ display:"flex", alignItems:"center", gap:7, flexWrap:"wrap", background:bg, border:`1px solid ${border}`, borderRadius:10, padding:"5px 10px" }},
-                                                e("span", { style:{ fontSize:11, fontWeight:800, color:done?"#f87171":uLow?"#facc15":u.accent }}, u.label + (u.per ? ` ×${u.per}` : "")),
+                                                e("span", { style:{ fontSize:11, fontWeight:800, color:done?"#f87171":uLow?"#facc15":u.accent }}, u.label),
+                                                // how many sachets / bottles / cans are inside one of these
+                                                u.per > 0 && e("span", { style:{ fontSize:10, fontWeight:700, color:"rgba(255,255,255,0.85)", background:"rgba(255,255,255,0.08)", border:"1px solid rgba(255,255,255,0.15)", borderRadius:999, padding:"1px 8px", whiteSpace:"nowrap" }}, insideLabel(u.per, u.perContent) + " inside"),
                                                 e("span", { style:{ fontSize:11, fontWeight:(done||uLow)?700:500, color:done?"#f87171":uLow?"#fde047":"rgba(255,255,255,0.55)" }}, done ? "Finished" : `Qty ${u.qty}${uLow?" ⚠️":""}`),
                                                 // sell price — visible to all
                                                 u.sell != null && e("span", { style:{ fontSize:12, fontWeight:800, color:"#34d399" }}, "R"+u.sell.toFixed(2)),
