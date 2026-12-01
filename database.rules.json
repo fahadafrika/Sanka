@@ -42,7 +42,10 @@
       ".read": "auth !== null && (auth.uid === 'xs6frBzir0QeHW66FlERdCitLcv1' || root.child('pinAccounts').child(auth.uid).val() === true)",
       "$itemId": {
         ".write": "auth !== null && auth.uid === 'xs6frBzir0QeHW66FlERdCitLcv1'",
-        ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
+        ".validate": "newData.hasChildren() || (newData.isString() && newData.val().length > 0 && newData.val().length <= 60)",
+        "$i": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+        }
       }
     },
     "itemCosts": {
