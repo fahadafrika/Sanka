@@ -4,7 +4,28 @@
     ".write": false,
     "items": {
       ".read": true,
-      ".write": "auth != null && root.child('staff').child(auth.uid).val() === true"
+      ".write": "auth != null && root.child('staff').child(auth.uid).val() === true",
+      "$itemId": {
+        "outOfStock": {
+          ".write": "auth != null && root.child('pinAccounts').child(auth.uid).val() === true && data.parent().exists() && newData.isBoolean()"
+        },
+        "quantity": {
+          ".write": "auth != null && root.child('pinAccounts').child(auth.uid).val() === true && data.parent().exists() && newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000"
+        },
+        "boxQuantity": {
+          ".write": "auth != null && root.child('pinAccounts').child(auth.uid).val() === true && data.parent().exists() && newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000"
+        },
+        "flavors": {
+          "$flavorKey": {
+            "outOfStock": {
+              ".write": "auth != null && root.child('pinAccounts').child(auth.uid).val() === true && data.parent().exists() && newData.isBoolean()"
+            },
+            "quantity": {
+              ".write": "auth != null && root.child('pinAccounts').child(auth.uid).val() === true && data.parent().exists() && newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000"
+            }
+          }
+        }
+      }
     },
     "flavors": {
       ".read": true,
@@ -16,6 +37,10 @@
         ".write": "auth != null && root.child('staff').child(auth.uid).val() === true",
         ".validate": "newData.isString() && newData.val().beginsWith('data:image/') && newData.val().length < 200000"
       }
+    },
+    "pinAccounts": {
+      ".read": false,
+      ".write": "auth != null && root.child('staff').child(auth.uid).val() === true"
     },
     "staff": {
       ".read": false,

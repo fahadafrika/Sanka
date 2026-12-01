@@ -12,7 +12,7 @@
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: 'Inter', Arial, sans-serif; background: #0f0f13; min-height: 100vh; }
+        body { font-family: 'Inter', Arial, sans-serif; background: #0a1a3f; min-height: 100vh; }
 
         /* ── LOGIN PAGE ─────────────────────────────────────────────── */
         /* opens as an overlay on top of the customer catalogue */
@@ -21,7 +21,7 @@
             overflow-x: hidden; overflow-y: auto;
             display: none; justify-content: center; align-items: center;
             padding: 24px 16px;
-            background: rgba(9,9,13,0.88);
+            background: rgba(6,16,42,0.88);
             backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
             animation: fadeIn 0.25s ease both;
         }
@@ -128,6 +128,17 @@
             font-family: 'Inter', Arial, sans-serif;
         }
         #forgot-btn:hover { color: #fbbf24; text-decoration: underline; }
+        /* worker PIN button: white rounded outline */
+        #pin-btn {
+            display: block; margin: 16px auto 0; padding: 10px 20px;
+            background: rgba(255,255,255,0.04);
+            border: 1.5px solid rgba(255,255,255,0.9); border-radius: 999px;
+            color: #ffffff; font-size: 13px; font-weight: 700; cursor: pointer;
+            font-family: 'Inter', Arial, sans-serif;
+            transition: background 0.2s, box-shadow 0.2s, transform 0.15s;
+        }
+        #pin-btn:hover { background: rgba(255,255,255,0.1); box-shadow: 0 0 0 4px rgba(255,255,255,0.12); }
+        #pin-btn:active { transform: scale(0.97); }
         #pass-field, #email-field {
             width: 100%; padding: 15px 48px 15px 44px;
             background: rgba(0,0,0,0.25);
@@ -204,15 +215,28 @@
         }
 
         /* ── LIQUID GLASS STOCK CARDS ───────────────────────────────── */
-        /* soft ambient colour behind the list so the glass has something to refract */
+        /* navy night backdrop: blue glow at the top, warm shop light by the bottom corners */
         body::before {
             content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
             transform: translateZ(0);          /* own layer: no repaint while scrolling */
             background:
-                radial-gradient(40vmax 40vmax at 10% 15%, rgba(16,185,129,0.16), transparent 70%),
-                radial-gradient(35vmax 35vmax at 90% 45%, rgba(250,204,21,0.12), transparent 70%),
-                radial-gradient(40vmax 40vmax at 30% 95%, rgba(239,68,68,0.14), transparent 70%);
+                radial-gradient(60vmax 40vmax at 50% -10%, rgba(59,130,246,0.28), transparent 70%),
+                radial-gradient(30vmax 22vmax at 12% 100%, rgba(251,191,36,0.10), transparent 70%),
+                radial-gradient(30vmax 22vmax at 88% 100%, rgba(251,191,36,0.10), transparent 70%),
+                linear-gradient(180deg, #0d2357 0%, #0a1a3f 55%, #07122e 100%);
         }
+        /* Sanka shop silhouettes in the bottom corners (markup at the top of <body>) */
+        .shop-scene {
+            position: fixed; inset: 0; z-index: -1; pointer-events: none;
+            color: #6f98f0; opacity: 0.22; transform: translateZ(0);
+        }
+        .shop-scene svg {
+            position: absolute; bottom: 0;
+            width: min(46vw, 360px); height: auto; aspect-ratio: 330 / 220;
+            fill: currentColor;
+        }
+        .shop-scene .shop-left  { left: 0; }
+        .shop-scene .shop-right { right: 0; }
         .glass-card {
             --tint: 16,185,129;               /* r,g,b — set per status below */
             --mx: 50%; --my: 0%;              /* pointer position, set by JS */
@@ -257,6 +281,11 @@
         .glass-green  { --tint: 16,185,129; }   /* in stock */
         .glass-yellow { --tint: 234,179,8;  }   /* running low */
         .glass-red    { --tint: 239,68,68;  }   /* finished / something missing */
+        /* fully finished items: square corners and a solid red edge so they stand out */
+        .glass-card.glass-finished {
+            border-radius: 0;
+            border: 1.5px solid rgba(239,68,68,0.85);
+        }
 
         @media (prefers-reduced-motion: reduce) {
             .glass-card, .glass-card:hover, .glass-card:active { transition: none; transform: none; }
@@ -270,6 +299,73 @@
     </style>
 </head>
 <body>
+
+<!-- navy backdrop: Sanka shop silhouettes in the bottom corners -->
+<div class="shop-scene" aria-hidden="true">
+    <svg class="shop-left" viewBox="0 0 330 220" focusable="false">
+        <defs>
+            <!-- holes cut out of the building: sign lettering + stars, windows, door, line above the awning -->
+            <mask id="shop-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="270" height="220">
+                <rect width="270" height="220" fill="#fff"/>
+                <text x="140" y="54" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="900" font-size="26" letter-spacing="4" fill="#000">SANKA</text>
+                <path id="shop-star" transform="translate(62 44)" fill="#000" d="M0 -8L1.82 -2.51L7.61 -2.47L2.95 0.96L4.7 6.47L0 3.1L-4.7 6.47L-2.95 0.96L-7.61 -2.47L-1.82 -2.51Z"/>
+                <use href="#shop-star" x="156"/>
+                <rect x="20" y="84" width="240" height="3" fill="#000"/>
+                <rect x="34" y="104" width="78" height="78" rx="2" fill="#000"/>
+                <rect x="168" y="104" width="78" height="78" rx="2" fill="#000"/>
+                <rect x="124" y="104" width="32" height="108" rx="2" fill="#000"/>
+            </mask>
+            <!-- goods on the shelves of one window -->
+            <g id="shop-goods">
+                <rect x="38" y="140" width="70" height="3"/>
+                <rect x="42" y="126" width="8" height="14" rx="2"/>
+                <rect x="53" y="129" width="8" height="11" rx="1"/>
+                <rect x="65" y="123" width="7" height="17" rx="3"/><rect x="67" y="119" width="3" height="5"/>
+                <rect x="76" y="128" width="10" height="12" rx="1"/>
+                <rect x="89" y="125" width="8" height="15" rx="2"/>
+                <rect x="100" y="130" width="6" height="10" rx="1"/>
+                <rect x="38" y="166" width="70" height="3"/>
+                <rect x="40" y="152" width="16" height="14" rx="1"/>
+                <rect x="58" y="156" width="12" height="10" rx="1"/>
+                <rect x="72" y="150" width="14" height="16" rx="1"/>
+                <rect x="88" y="154" width="18" height="12" rx="1"/>
+            </g>
+            <g id="shop-building">
+                <g mask="url(#shop-cut)">
+                    <rect x="40" y="22" width="200" height="44" rx="6"/>
+                    <rect x="12" y="66" width="256" height="8" rx="2"/>
+                    <rect x="20" y="74" width="240" height="138"/>
+                </g>
+                <!-- scalloped awning -->
+                <rect x="14" y="88" width="252" height="16" rx="2"/>
+                <circle cx="24.5" cy="104" r="10.5"/><circle cx="45.5" cy="104" r="10.5"/><circle cx="66.5" cy="104" r="10.5"/>
+                <circle cx="87.5" cy="104" r="10.5"/><circle cx="108.5" cy="104" r="10.5"/><circle cx="129.5" cy="104" r="10.5"/>
+                <circle cx="150.5" cy="104" r="10.5"/><circle cx="171.5" cy="104" r="10.5"/><circle cx="192.5" cy="104" r="10.5"/>
+                <circle cx="213.5" cy="104" r="10.5"/><circle cx="234.5" cy="104" r="10.5"/><circle cx="255.5" cy="104" r="10.5"/>
+                <use href="#shop-goods"/>
+                <use href="#shop-goods" x="134"/>
+                <circle cx="150" cy="160" r="2.5"/>
+                <rect x="0" y="212" width="270" height="8"/>
+            </g>
+            <!-- shopping trolley -->
+            <g id="shop-cart">
+                <path d="M272 152h10l10 42h30" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M286 160H328L320 188H292Z"/>
+                <rect x="296" y="149" width="12" height="12" rx="1"/>
+                <rect x="312" y="143" width="6" height="18" rx="2"/>
+                <circle cx="298" cy="205" r="7"/><circle cx="318" cy="205" r="7"/>
+                <rect x="268" y="212" width="62" height="8"/>
+            </g>
+        </defs>
+        <use href="#shop-building"/>
+        <use href="#shop-cart"/>
+    </svg>
+    <!-- same shop for the right corner, trolley on the inner side -->
+    <svg class="shop-right" viewBox="0 0 330 220" focusable="false">
+        <use href="#shop-building" x="60"/>
+        <use href="#shop-cart" transform="translate(330 0) scale(-1 1)"/>
+    </svg>
+</div>
 
 <div id="login-gate">
     <div class="blob blob-1"></div>
@@ -299,6 +395,7 @@
 
         <div class="divider">or</div>
         <button class="btn view-only-btn" id="view-btn">← Back to Catalogue</button>
+        <button type="button" id="pin-btn">🔢 Worker? Use the stock PIN</button>
 
         <div class="login-footer">
             <span class="somalia-flag">★</span>
@@ -338,6 +435,60 @@ window.addEventListener("popstate", function(e) {
 
 // ─── STAFF LOGIN (Firebase Authentication) ────────────────────────────────────
 let isEditor = false;
+
+// ─── WORKER STOCK PIN (mini page at sanka.co.za/#pin) ─────────────────────────
+// The PIN is the password of one shared Firebase account. The database rules only let
+// that account change outOfStock / quantity / boxQuantity on existing items, and only
+// if its UID is listed under /pinAccounts (staff set that up from the stock page).
+const PIN_EMAIL = "stock-pin@sanka.co.za";
+let authRole = "guest";                                   // "guest" | "staff" | "pin"
+function roleOf(user) {
+    if (!user) return "guest";
+    return (user.email || "").toLowerCase() === PIN_EMAIL ? "pin" : "staff";
+}
+const isPinView = () => location.hash === "#pin";
+// Switch between the catalogue and the stock page without adding history entries
+function goToView(view) {
+    history.replaceState(history.state, "", view === "pin" ? "#pin" : location.pathname + location.search);
+    window.dispatchEvent(new Event("hashchange"));
+    window.scrollTo(0, 0);
+}
+
+// Sets or changes the worker PIN without signing the staff member out:
+// a throw-away second Firebase app signs in as the PIN account.
+async function saveWorkerPin(currentPin, newPin) {
+    if (!firebaseReady || !db || !firebase.auth) throw new Error("offline");
+    const helper = firebase.initializeApp(FIREBASE_CONFIG, "pin-setup-" + Date.now());
+    const helperAuth = helper.auth();
+    try {
+        await helperAuth.setPersistence(firebase.auth.Auth.Persistence.NONE);
+        let cred;
+        if (currentPin) {
+            cred = await helperAuth.signInWithEmailAndPassword(PIN_EMAIL, currentPin);
+            await cred.user.updatePassword(newPin);   // also signs out phones using the old PIN
+        } else {
+            cred = await helperAuth.createUserWithEmailAndPassword(PIN_EMAIL, newPin);
+        }
+        // only the account listed here gets the limited stock permissions
+        await db.ref("pinAccounts").set({ [cred.user.uid]: true });
+    } finally {
+        try { await helperAuth.signOut(); } catch (e) {}
+        try { await helper.delete(); } catch (e) {}
+    }
+}
+function workerPinError(err) {
+    const code = (err && err.code) || "";
+    const msg  = (err && err.message) || "";
+    if (code === "auth/email-already-in-use") return "🔒 A PIN is already set. Type the current PIN to change it.";
+    if (/wrong-password|invalid-credential|invalid-login-credentials|user-not-found/.test(code)) return "❌ The current PIN is wrong.";
+    if (code === "auth/too-many-requests") return "⏳ Too many tries. Wait a few minutes and try again.";
+    if (code === "auth/network-request-failed" || msg === "offline") return "⚠️ No internet connection.";
+    if (code === "auth/weak-password") return "⚠️ The PIN must be at least 6 numbers.";
+    if (code === "auth/operation-not-allowed") return "⚠️ Turn on Email/Password sign-in in the Firebase console first.";
+    if (code === "auth/admin-restricted-operation") return `⚠️ Sign-ups are turned off in Firebase. Add the user ${PIN_EMAIL} in the console with your PIN as its password, then save here with that PIN as the current PIN.`;
+    if (/permission/i.test(code + " " + msg)) return "⛔ The PIN was saved but isn't approved yet. Publish the new database rules, then save again using this PIN as the current PIN.";
+    return "⚠️ Couldn't save the PIN. Try again.";
+}
 
 function showLoginError(msg) {
     const errMsg = document.getElementById("error-msg");
@@ -416,17 +567,20 @@ function logout() {
 }
 document.getElementById("login-btn").addEventListener("click", validate);
 document.getElementById("view-btn").addEventListener("click", closeLogin);
+document.getElementById("pin-btn").addEventListener("click", () => { closeLogin(); goToView("pin"); });
 document.getElementById("close-login").addEventListener("click", closeLogin);
 document.getElementById("login-gate").addEventListener("click", ev => { if (ev.target.id === "login-gate") closeLogin(); });
 document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeLogin(); });
 ["pass-field", "email-field"].forEach(id => document.getElementById(id).addEventListener("keypress", e => { if (e.key === "Enter") validate(); }));
-// Staff stay signed in on this device until they log out
+// Staff (and PIN workers) stay signed in on this device until they log out / lock
 if (auth) {
     auth.onAuthStateChanged(user => {
-        const signedIn = !!user;
-        if (signedIn === isEditor) return;
-        isEditor = signedIn;
-        if (signedIn) launchApp(); else mountInventory(false);
+        const role = roleOf(user);
+        if (role === authRole) return;
+        authRole = role;
+        isEditor = role === "staff";
+        if (isEditor) launchApp();
+        else { if (role === "pin") closeLogin(); mountInventory(false); }
     });
 }
 
@@ -875,6 +1029,294 @@ function mountInventory(canEdit) {
         );
     }
 
+    // ── STOCK SHEET: confirm "finished", or ask how many there are when restocking ──
+    function StockSheet({ sheet, onClose, onFinish, onRestock }) {
+        const { mode, item, flavorKey } = sheet;
+        const finish = mode === "finish";
+        const flavor = flavorKey != null && item.flavors ? item.flavors[flavorKey] : null;
+        // what gets counted: one flavor, or each way the item is sold (loose / box)
+        const units  = flavor
+            ? [{ key:"flavor", label:"🎨 " + flavor.name, qty:flavor.quantity, accent:"#a5b4fc" }]
+            : getUnits(item);
+        const [counts, setCounts] = useState(units.map(u => (u.qty > 0 ? String(u.qty) : "")));
+        const [err,    setErr]    = useState("");
+        function save() {
+            const nums = counts.map(c => (c === "" ? 0 : parseInt(c, 10)));
+            if (nums.some(n => isNaN(n) || n < 0)) return setErr("⚠️ Use whole numbers only.");
+            if (nums.every(n => n === 0))          return setErr("⚠️ Type how many there are now.");
+            onRestock(item, nums, flavorKey);
+        }
+        return e("div", { onClick:ev=>{ if (ev.target === ev.currentTarget) onClose(); }, style:{ position:"fixed", inset:0, background:"rgba(0,0,0,0.75)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300, padding:20 }},
+            e("div", { style:{ background:"#16161f", border:"1px solid rgba(255,255,255,0.1)", borderRadius:20, padding:24, maxWidth:340, width:"100%" }},
+                e("div", { style:{ fontSize:38, textAlign:"center", marginBottom:8 }}, finish ? "🔴" : "✅"),
+                e("div", { style:{ fontWeight:800, fontSize:17, color:"white", textAlign:"center" }}, finish ? "Mark as finished?" : "Back in stock"),
+                e("div", { style:{ fontSize:14, color:"rgba(255,255,255,0.6)", textAlign:"center", margin:"6px 0 18px", fontWeight:600 }}, `"${item.name}"` + (flavor ? ` · ${flavor.name}` : "")),
+                finish
+                    ? e("div", { style:{ fontSize:13, color:"rgba(255,255,255,0.45)", textAlign:"center", marginBottom:20, lineHeight:1.5 }},
+                        flavor ? "This flavor's count goes to 0 and customers will see it as finished."
+                               : "Its stock count goes to 0 and customers will see it as finished.")
+                    : e("div", { style:{ marginBottom:10 }},
+                        e("div", { style:{ fontSize:13, color:"rgba(255,255,255,0.6)", fontWeight:600, marginBottom:10 }}, "How many are there now?"),
+                        units.map((u, i) => e("div", { key:u.key, style:{ display:"flex", alignItems:"center", gap:10, marginBottom:10 }},
+                            e("span", { style:{ flex:1, fontSize:14, fontWeight:700, color:u.accent }}, u.label),
+                            e("input", { type:"number", inputMode:"numeric", min:0, placeholder:"0", value:counts[i], autoFocus:i === 0,
+                                onChange:ev=>{ const next = counts.slice(); next[i] = ev.target.value; setCounts(next); setErr(""); },
+                                onKeyDown:ev=>{ if (ev.key === "Enter") save(); },
+                                style:{ ...S.input, width:110, textAlign:"center", fontSize:16 } })
+                        )),
+                        err && e("div", { style:{ fontSize:12, color:"#f87171", fontWeight:600 }}, err)
+                    ),
+                e("div", { style:{ display:"flex", gap:10 }},
+                    e("button", { type:"button", onClick:onClose, style:{ flex:1, padding:13, borderRadius:12, border:"1px solid rgba(255,255,255,0.1)", background:"transparent", fontWeight:700, cursor:"pointer", color:"rgba(255,255,255,0.6)", fontSize:14 }}, "Cancel"),
+                    e("button", { type:"button", onClick:finish ? ()=>onFinish(item, flavorKey) : save, style:{ flex:1.4, padding:13, borderRadius:12, border:"none", background:finish ? "linear-gradient(135deg,#ef4444,#dc2626)" : "linear-gradient(135deg,#10b981,#059669)", color:"white", fontWeight:800, cursor:"pointer", fontSize:14 }}, finish ? "Mark finished" : "Mark in stock")
+                )
+            )
+        );
+    }
+
+    // ── WORKER PIN SETTINGS (staff only) ─────────────────────────────────────
+    function PinSettings({ onClose, showToast }) {
+        const [cur,   setCur]   = useState("");
+        const [next,  setNext]  = useState("");
+        const [again, setAgain] = useState("");
+        const [err,   setErr]   = useState("");
+        const [busy,  setBusy]  = useState(false);
+
+        async function save() {
+            if (!/^\d{6,12}$/.test(next)) return setErr("⚠️ The new PIN must be 6 to 12 numbers.");
+            if (next !== again)          return setErr("⚠️ The two new PINs don't match.");
+            setBusy(true); setErr("");
+            try {
+                await saveWorkerPin(cur, next);
+                showToast("✅ Worker PIN saved");
+                onClose();
+            } catch (er) {
+                setErr(workerPinError(er));
+                setBusy(false);
+            }
+        }
+        function pinField(label, value, set, hint) {
+            return e("div", { style:{ marginBottom:12 }},
+                e("label", { style:S.label }, label),
+                e("input", { type:"password", inputMode:"numeric", pattern:"[0-9]*", maxLength:12, autoComplete:"new-password", value,
+                    onChange:ev=>{ set(ev.target.value.replace(/\D/g, "")); setErr(""); },
+                    style:{ ...S.input, fontSize:16, letterSpacing:"0.2em" } }),
+                hint && e("div", { style:{ fontSize:11, color:"rgba(255,255,255,0.35)", marginTop:5 }}, hint)
+            );
+        }
+        return e("div", { onClick:ev=>{ if (ev.target === ev.currentTarget && !busy) onClose(); }, style:{ position:"fixed", inset:0, background:"rgba(0,0,0,0.75)", display:"flex", alignItems:"flex-end", justifyContent:"center", zIndex:300 }},
+            e("div", { style:{ background:"#16161f", border:"1px solid rgba(255,255,255,0.1)", borderRadius:"24px 24px 0 0", padding:"28px 24px 40px", width:"100%", maxWidth:520, maxHeight:"92vh", overflowY:"auto" }},
+                e("div", { style:{ width:36, height:4, background:"rgba(255,255,255,0.15)", borderRadius:2, margin:"0 auto 22px" }}),
+                e("div", { style:{ fontWeight:800, fontSize:18, color:"white", marginBottom:6 }}, "🔢 Worker PIN"),
+                e("div", { style:{ fontSize:13, color:"rgba(255,255,255,0.45)", marginBottom:20, lineHeight:1.5 }},
+                    "Workers open ", e("b", { style:{ color:"rgba(255,255,255,0.8)" }}, (location.host || "the site") + "/#pin"),
+                    " and type this PIN. They can only mark items finished or back in stock."),
+                pinField("Current PIN", cur, setCur, "Leave empty the first time you set a PIN."),
+                pinField("New PIN", next, setNext, "6 to 12 numbers. Changing it signs out phones using the old PIN (within an hour)."),
+                pinField("Type the new PIN again", again, setAgain),
+                err && e("div", { style:{ background:"rgba(239,68,68,0.1)", border:"1px solid rgba(239,68,68,0.25)", color:"#fca5a5", borderRadius:12, padding:"10px 12px", fontSize:13, fontWeight:600, marginBottom:14, lineHeight:1.45 }}, err),
+                e("div", { style:{ display:"flex", gap:10, marginTop:6 }},
+                    e("button", { type:"button", onClick:onClose, disabled:busy, style:{ flex:1, padding:14, borderRadius:12, border:"1px solid rgba(255,255,255,0.1)", background:"transparent", fontSize:14, fontWeight:700, cursor:"pointer", color:"rgba(255,255,255,0.6)" }}, "Cancel"),
+                    e("button", { type:"button", onClick:save, disabled:busy, style:{ flex:2, padding:14, borderRadius:12, border:"none", background:"linear-gradient(135deg,#f59e0b,#f97316)", fontSize:14, fontWeight:800, cursor:busy?"wait":"pointer", color:"#1a1a2e", opacity:busy?0.7:1 }}, busy ? "⏳ Saving…" : "Save PIN")
+                ),
+                e("div", { style:{ fontSize:11, color:"rgba(255,255,255,0.3)", marginTop:18, lineHeight:1.5 }},
+                    "Forgot the PIN? In the Firebase console go to Authentication → Users, delete ", PIN_EMAIL, ", then set a new PIN here with Current PIN left empty.")
+            )
+        );
+    }
+
+    // ── STOCK PAGE (#pin): workers unlock with the PIN and can only mark items
+    //    finished or back in stock. Staff can open it too, and set the PIN here.
+    function StockPage({ items, images, loading, showToast }) {
+        const role     = authRole;
+        const unlocked = role === "pin" || role === "staff";
+        const [pin,     setPin]     = useState("");
+        const [pinErr,  setPinErr]  = useState("");
+        const [busy,    setBusy]    = useState(false);
+        const [search,  setSearch]  = useState("");
+        const [filter,  setFilter]  = useState("all");
+        const [sheet,   setSheet]   = useState(null);          // { mode:"finish"|"restock", item }
+        const [showPin, setShowPin] = useState(false);
+
+        async function unlock() {
+            if (!/^\d{6,12}$/.test(pin)) return setPinErr("❌ The PIN is 6 to 12 numbers.");
+            if (!auth) return setPinErr("⚠️ Unavailable — check your connection.");
+            setBusy(true); setPinErr("");
+            try {
+                await auth.signInWithEmailAndPassword(PIN_EMAIL, pin);
+                // onAuthStateChanged re-opens this page unlocked
+            } catch (err) {
+                const code = err && err.code;
+                setPin("");
+                setPinErr(code === "auth/too-many-requests"      ? "⏳ Too many tries. Wait a few minutes and try again."
+                        : code === "auth/network-request-failed" ? "⚠️ No internet connection."
+                        : "❌ Wrong PIN. Try again.");
+                setBusy(false);
+            }
+        }
+
+        function failed(err) {
+            showToast(err && /permission/i.test(err.code || err.message || "")
+                ? "⛔ Not allowed — unlock with the PIN again"
+                : "⚠️ Save failed — check your connection");
+        }
+        // flavorKey = the flavor's slot under items/<id>/flavors (workers can't add or remove flavors)
+        function markFinished(item, flavorKey) {
+            if (!db) return;
+            if (flavorKey != null) {
+                const f = item.flavors[flavorKey];
+                db.ref(`items/${item.id}/flavors/${flavorKey}`).update({ outOfStock: true, quantity: 0 }).catch(failed);
+                showToast(`🔴 ${f.name} marked finished`);
+            } else {
+                db.ref("items/" + item.id).update({
+                    outOfStock: true,
+                    quantity: 0,
+                    ...(item.saleType === "Both" ? { boxQuantity: 0 } : {}),
+                }).catch(failed);
+                showToast(`🔴 "${item.name}" marked finished`);
+            }
+            setSheet(null);
+        }
+        function markInStock(item, nums, flavorKey) {
+            if (!db) return;
+            if (flavorKey != null) {
+                const f = item.flavors[flavorKey];
+                db.ref(`items/${item.id}/flavors/${flavorKey}`).update({ outOfStock: false, quantity: nums[0] }).catch(failed);
+                showToast(`🟢 ${f.name} back in stock`);
+            } else {
+                const update = { outOfStock: false };
+                getUnits(item).forEach((u, i) => {
+                    update[item.saleType === "Both" && u.key === "box" ? "boxQuantity" : "quantity"] = nums[i];
+                });
+                db.ref("items/" + item.id).update(update).catch(failed);
+                showToast(`🟢 "${item.name}" back in stock`);
+            }
+            setSheet(null);
+        }
+
+        // ── locked: PIN entry ──
+        if (!unlocked) {
+            return e("div", { style:{ minHeight:"100vh", display:"flex", alignItems:"center", justifyContent:"center", padding:20, fontFamily:"'Inter',Arial,sans-serif" }},
+                e("div", { style:{ width:"100%", maxWidth:360, background:"rgba(12,28,66,0.92)", border:"1px solid rgba(255,255,255,0.1)", borderRadius:24, padding:"30px 24px", textAlign:"center", boxShadow:"0 20px 60px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08)" }},
+                    e("div", { style:{ width:60, height:60, margin:"0 auto 14px", borderRadius:18, background:"linear-gradient(135deg,#6366f1,#10b981)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:28, boxShadow:"0 8px 24px rgba(99,102,241,0.35)" }}, "🔢"),
+                    e("div", { style:{ fontSize:20, fontWeight:900, color:"white" }}, "Stock Check"),
+                    e("div", { style:{ fontSize:13, color:"rgba(255,255,255,0.45)", margin:"6px 0 22px", lineHeight:1.5 }}, "Enter the shop PIN to mark items finished or back in stock."),
+                    e("input", { type:"password", inputMode:"numeric", pattern:"[0-9]*", autoComplete:"off", maxLength:12, autoFocus:true, placeholder:"PIN", value:pin,
+                        onChange:ev=>{ setPin(ev.target.value.replace(/\D/g, "")); setPinErr(""); },
+                        onKeyDown:ev=>{ if (ev.key === "Enter") unlock(); },
+                        style:{ ...S.input, textAlign:"center", fontSize:24, letterSpacing:"0.35em", padding:14, marginBottom:12 } }),
+                    pinErr && e("div", { style:{ background:"rgba(239,68,68,0.1)", border:"1px solid rgba(239,68,68,0.25)", color:"#fca5a5", borderRadius:12, padding:"10px 12px", fontSize:13, fontWeight:600, marginBottom:12 }}, pinErr),
+                    e("button", { type:"button", onClick:unlock, disabled:busy, style:{ width:"100%", padding:14, borderRadius:14, border:"none", background:"linear-gradient(135deg,#fbbf24,#f97316)", color:"#1a1205", fontWeight:800, fontSize:15, cursor:busy?"wait":"pointer", opacity:busy?0.7:1, fontFamily:"'Inter',Arial,sans-serif" }}, busy ? "⏳ Checking…" : "🔓 Unlock"),
+                    e("button", { type:"button", onClick:()=>goToView("catalogue"), style:{ width:"100%", marginTop:10, padding:12, borderRadius:14, border:"1px solid rgba(255,255,255,0.1)", background:"transparent", color:"rgba(255,255,255,0.6)", fontWeight:700, fontSize:14, cursor:"pointer", fontFamily:"'Inter',Arial,sans-serif" }}, "← Back to Catalogue")
+                )
+            );
+        }
+
+        // ── unlocked: list with a Finished / In stock switch per item ──
+        const q = search.trim().toLowerCase();
+        const rows = items.map(item => {
+            const units      = getUnits(item);
+            const missing    = !item.outOfStock && units.some(u => u.qty === 0);     // loose or box part finished
+            // [key, flavor] pairs — the key is the flavor's slot in the database
+            const flavorList = item.flavors ? Object.entries(item.flavors).filter(([, f]) => f && f.name) : [];
+            const flavorsOut = item.outOfStock ? 0 : flavorList.filter(([, f]) => f.outOfStock).length;
+            return { item, units, missing, flavorList, flavorsOut, needs: item.outOfStock || missing };
+        });
+        const counts = { all: rows.length, finished: rows.filter(r => r.needs || r.flavorsOut > 0).length, instock: rows.filter(r => !r.item.outOfStock).length };
+        const shown  = rows.filter(r => {
+            if (q && !(r.item.name.toLowerCase().includes(q) || (r.item.category || "").toLowerCase().includes(q))) return false;
+            if (filter === "finished") return r.needs || r.flavorsOut > 0;
+            if (filter === "instock")  return !r.item.outOfStock;
+            return true;
+        });
+        const hdrBtn = { background:"rgba(255,255,255,0.06)", color:"rgba(255,255,255,0.8)", border:"1px solid rgba(255,255,255,0.12)", borderRadius:10, padding:"8px 12px", fontWeight:700, fontSize:12, cursor:"pointer", whiteSpace:"nowrap", fontFamily:"'Inter',Arial,sans-serif" };
+        function segStyle(active, color, idleText) {
+            return { flex:1, padding:"10px 6px", borderRadius:9, border:"none", fontWeight:800, fontSize:13, fontFamily:"'Inter',Arial,sans-serif",
+                     cursor:active ? "default" : "pointer",
+                     background:active ? color : "transparent",
+                     color:active ? "white" : idleText,
+                     boxShadow:active ? "0 4px 14px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.25)" : "none" };
+        }
+
+        return e("div", { style:{ minHeight:"100vh", paddingBottom:80, fontFamily:"'Inter',Arial,sans-serif" }},
+            // header
+            e("div", { style:{ background:"rgba(9,22,54,0.92)", borderBottom:"1px solid rgba(255,255,255,0.06)", padding:"16px 20px", position:"sticky", top:0, zIndex:100 }},
+                e("div", { style:{ maxWidth:720, margin:"0 auto" }},
+                    e("div", { style:{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:10, marginBottom:12 }},
+                        e("div", { style:{ minWidth:0 }},
+                            e("div", { style:{ fontSize:16, fontWeight:900, color:"white" }}, "🔢 Stock Check"),
+                            e("div", { style:{ fontSize:11, color:"rgba(52,211,153,0.75)", marginTop:2 }}, role === "staff" ? "Signed in as staff" : "Mark items finished or back in stock")
+                        ),
+                        e("div", { style:{ display:"flex", gap:7, flexShrink:0 }},
+                            e("button", { type:"button", onClick:()=>goToView("catalogue"), style:hdrBtn }, "← Back"),
+                            role === "staff"
+                                ? e("button", { type:"button", onClick:()=>setShowPin(true), style:{ ...hdrBtn, color:"#fbbf24", borderColor:"rgba(251,191,36,0.35)" }}, "⚙️ PIN")
+                                : e("button", { type:"button", onClick:()=>{ if (auth) auth.signOut(); }, style:{ ...hdrBtn, color:"#f87171", borderColor:"rgba(239,68,68,0.3)" }}, "🔒 Lock")
+                        )
+                    ),
+                    e("input", { value:search, onChange:ev=>setSearch(ev.target.value), placeholder:"🔍  Search items...", style:{ ...S.input, marginBottom:10 } }),
+                    e("div", { style:{ display:"flex", gap:6 }},
+                        [["all","All"], ["finished","🔴 Finished"], ["instock","🟢 In stock"]].map(([k, label]) =>
+                            e("button", { key:k, type:"button", onClick:()=>setFilter(k), style:{ flex:1, padding:"8px 6px", borderRadius:10, border:`1px solid ${filter===k?"rgba(251,191,36,0.6)":"rgba(255,255,255,0.08)"}`, background:filter===k?"rgba(251,191,36,0.14)":"rgba(255,255,255,0.04)", color:filter===k?"#fde68a":"rgba(255,255,255,0.55)", fontWeight:700, fontSize:12, cursor:"pointer", fontFamily:"'Inter',Arial,sans-serif" }}, `${label} ${counts[k]}`)
+                        )
+                    )
+                )
+            ),
+
+            // list
+            e("div", { style:{ maxWidth:720, margin:"0 auto", padding:"16px 14px 0", display:"flex", flexDirection:"column", gap:8 }},
+                loading && e("div", { style:{ textAlign:"center", padding:"60px 20px", color:"rgba(255,255,255,0.35)", fontSize:14, fontWeight:600 }}, "⏳ Loading stock..."),
+                !loading && shown.length === 0 && e("div", { style:{ textAlign:"center", padding:"60px 20px", color:"rgba(255,255,255,0.3)", fontSize:14, fontWeight:600 }}, items.length === 0 ? "No stock has been added yet" : "No items here"),
+                !loading && shown.map(({ item, units, missing, flavorList, flavorsOut, needs }) => {
+                    const tint = (needs || flavorsOut > 0) ? "glass-red" : isLowStock(item) ? "glass-yellow" : "glass-green";
+                    const inStockActive = !needs;
+                    return e("div", { key:item.id, className:"glass-card " + tint + (item.outOfStock ? " glass-finished" : ""), style:{ padding:12 }},
+                        e("div", { style:{ display:"flex", alignItems:"center", gap:11, marginBottom:10 }},
+                            images[item.id]
+                                ? e("img", { src:images[item.id], alt:"", draggable:false, decoding:"async", loading:"lazy", style:{ width:46, height:46, borderRadius:10, objectFit:"cover", flexShrink:0, background:"#fff", opacity:item.outOfStock?0.45:1, filter:item.outOfStock?"grayscale(1)":"none" }})
+                                : e("div", { style:{ width:46, height:46, borderRadius:10, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:20, background:"rgba(255,255,255,0.06)" }}, "📦"),
+                            e("div", { style:{ flex:1, minWidth:0 }},
+                                e("div", { style:{ fontWeight:700, fontSize:15, color:item.outOfStock?"rgba(255,255,255,0.45)":"white", textDecoration:item.outOfStock?"line-through":"none", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}, item.name),
+                                e("div", { style:{ display:"flex", gap:5, flexWrap:"wrap", marginTop:5 }},
+                                    units.map(u => e("span", { key:u.key, style:{ fontSize:11, fontWeight:700, padding:"2px 8px", borderRadius:999, background:u.qty===0?"rgba(239,68,68,0.15)":"rgba(255,255,255,0.08)", color:u.qty===0?"#fca5a5":"rgba(255,255,255,0.75)" }},
+                                        `${u.label} · ${u.qty === 0 ? "finished" : (u.qty || 0)}`))
+                                )
+                            )
+                        ),
+                        // flavors: tap one to mark it finished / back in stock (no adding or removing here)
+                        flavorList.length > 0 && e("div", { style:{ marginBottom:10 }},
+                            e("div", { style:{ fontSize:10, fontWeight:700, color:"rgba(255,255,255,0.45)", letterSpacing:"0.08em", textTransform:"uppercase", marginBottom:6 }}, "🎨 Flavors · tap one to change it"),
+                            e("div", { style:{ display:"flex", flexWrap:"wrap", gap:6 }},
+                                flavorList.map(([key, f]) => {
+                                    const out = !!f.outOfStock;
+                                    return e("button", { key, type:"button", title:out ? "Mark in stock" : "Mark finished",
+                                        onClick:()=>setSheet({ mode:out ? "restock" : "finish", item, flavorKey:key }),
+                                        style:{ display:"inline-flex", alignItems:"center", gap:6, padding:"6px 11px", borderRadius:999, cursor:"pointer", fontSize:12, fontWeight:700, fontFamily:"'Inter',Arial,sans-serif",
+                                                border:`1px solid ${out ? "rgba(239,68,68,0.5)" : "rgba(16,185,129,0.4)"}`,
+                                                background:out ? "rgba(239,68,68,0.16)" : "rgba(16,185,129,0.12)",
+                                                color:out ? "#fca5a5" : "#6ee7b7" }},
+                                        e("span", { style:{ width:7, height:7, borderRadius:"50%", background:out ? "#ef4444" : "#10b981", flexShrink:0 }}),
+                                        f.name,
+                                        e("span", { style:{ fontSize:10, fontWeight:600, opacity:0.85 }}, out ? "· finished" : `· ${f.quantity || 0} left`)
+                                    );
+                                })
+                            )
+                        ),
+                        e("div", { style:{ display:"flex", gap:5, background:"rgba(0,0,0,0.22)", borderRadius:12, padding:4 }},
+                            e("button", { type:"button", disabled:item.outOfStock, "aria-pressed":item.outOfStock, onClick:()=>setSheet({ mode:"finish", item }), style:segStyle(item.outOfStock, "#dc2626", "#fca5a5") },
+                                item.outOfStock ? "🔴 Finished" : "🔴 Mark finished"),
+                            e("button", { type:"button", disabled:inStockActive, "aria-pressed":inStockActive, onClick:()=>setSheet({ mode:"restock", item }), style:segStyle(inStockActive, "#059669", "#6ee7b7") },
+                                inStockActive ? "✅ In stock" : missing ? "✅ Restock" : "✅ Mark in stock")
+                        )
+                    );
+                })
+            ),
+
+            sheet   && e(StockSheet,  { key:sheet.mode + sheet.item.id + (sheet.flavorKey || ""), sheet, onClose:()=>setSheet(null), onFinish:markFinished, onRestock:markInStock }),
+            showPin && e(PinSettings, { onClose:()=>setShowPin(false), showToast })
+        );
+    }
+
     // ── MAIN APP ─────────────────────────────────────────────────────────────
     function App() {
         const [items,         setItems]         = useState([]);
@@ -889,6 +1331,14 @@ function mountInventory(canEdit) {
         const [expandedId,    setExpandedId]    = useState(null);
         const [images,        setImages]        = useState({});
         const [viewImage,     setViewImage]     = useState(null);
+        const [view,          setView]          = useState(isPinView() ? "pin" : "catalogue");
+
+        // "#pin" in the address opens the worker stock page
+        useEffect(() => {
+            const sync = () => setView(isPinView() ? "pin" : "catalogue");
+            window.addEventListener("hashchange", sync);
+            return () => window.removeEventListener("hashchange", sync);
+        }, []);
 
         // photos load separately so the stock list shows up first
         useEffect(() => {
@@ -994,6 +1444,14 @@ function mountInventory(canEdit) {
             showToast("✅ Flavor list updated");
         }
 
+        const toastEl = toast && e("div", { style:{ position:"fixed", bottom:28, left:"50%", transform:"translateX(-50%)", background:"rgba(22,22,31,0.95)", backdropFilter:"blur(12px)", border:"1px solid rgba(255,255,255,0.1)", color:"white", padding:"13px 24px", borderRadius:14, fontWeight:600, fontSize:13, boxShadow:"0 8px 32px rgba(0,0,0,0.4)", zIndex:400, whiteSpace:"nowrap" }}, toast);
+
+        // worker stock page (sanka.co.za/#pin)
+        if (view === "pin") return e(React.Fragment, null,
+            e(StockPage, { items, images, loading, showToast }),
+            toastEl
+        );
+
         const filtered = items.filter(item => {
             const m = item.name.toLowerCase().includes(search.toLowerCase()) ||
                       (item.category||"").toLowerCase().includes(search.toLowerCase());
@@ -1015,7 +1473,7 @@ function mountInventory(canEdit) {
         return e("div", { style:{ minHeight:"100vh", background:"transparent", fontFamily:"'Inter',Arial,sans-serif", paddingBottom:80 }},
 
             // ── HEADER ────────────────────────────────────────────────────
-            e("div", { style:{ background:"rgba(22,22,31,0.95)", backdropFilter:"blur(20px)", borderBottom:"1px solid rgba(255,255,255,0.06)", padding:"16px 20px", position:"sticky", top:0, zIndex:100 }},
+            e("div", { style:{ background:"rgba(9,22,54,0.92)", backdropFilter:"blur(20px)", borderBottom:"1px solid rgba(255,255,255,0.06)", padding:"16px 20px", position:"sticky", top:0, zIndex:100 }},
                 e("div", { style:{ maxWidth:720, margin:"0 auto" }},
                     e("div", { style:{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:14 }},
 
@@ -1036,10 +1494,13 @@ function mountInventory(canEdit) {
                         // RIGHT: staff login (customers) or editor actions + log out
                         canEdit
                             ? e("div", { style:{ display:"flex", gap:7 }},
+                                e("button", { onClick:()=>goToView("pin"), title:"Worker stock page & PIN", style:{ background:"rgba(255,255,255,0.06)", color:"rgba(255,255,255,0.7)", border:"1px solid rgba(255,255,255,0.1)", borderRadius:10, padding:"8px 10px", fontWeight:700, fontSize:11, cursor:"pointer" }}, "🔢"),
                                 e("button", { onClick:()=>setShowFlavorMgr(true), title:"Manage flavors", style:{ background:"rgba(255,255,255,0.06)", color:"rgba(255,255,255,0.7)", border:"1px solid rgba(255,255,255,0.1)", borderRadius:10, padding:"8px 12px", fontWeight:700, fontSize:11, cursor:"pointer" }}, "🎨"),
                                 e("button", { onClick:()=>setModal("add"), style:{ background:"linear-gradient(135deg,#f59e0b,#f97316)", color:"#1a1a2e", border:"none", borderRadius:10, padding:"8px 14px", fontWeight:800, fontSize:12, cursor:"pointer", boxShadow:"0 4px 12px rgba(245,158,11,0.25)" }}, "+ Add"),
                                 e("button", { onClick:()=>{ if (window.confirm("Log out of editor mode?")) logout(); }, title:"Log out", style:{ background:"rgba(239,68,68,0.1)", color:"#f87171", border:"1px solid rgba(239,68,68,0.25)", borderRadius:10, padding:"8px 12px", fontWeight:700, fontSize:12, cursor:"pointer" }}, "⎋")
                               )
+                            : authRole === "pin"
+                            ? e("button", { onClick:()=>goToView("pin"), title:"Stock page", style:{ background:"rgba(16,185,129,0.12)", color:"#6ee7b7", border:"1px solid rgba(16,185,129,0.3)", borderRadius:999, padding:"8px 14px", fontWeight:700, fontSize:12, cursor:"pointer", whiteSpace:"nowrap", flexShrink:0, fontFamily:"'Inter',Arial,sans-serif" }}, "🔢 Stock page")
                             : e("button", { onClick:openLogin, title:"Staff login", style:{ background:"rgba(255,255,255,0.06)", color:"rgba(255,255,255,0.75)", border:"1px solid rgba(255,255,255,0.12)", borderRadius:999, padding:"8px 14px", fontWeight:700, fontSize:12, cursor:"pointer", whiteSpace:"nowrap", flexShrink:0, fontFamily:"'Inter',Arial,sans-serif" }}, "🔒 Staff login")
                     ),
 
@@ -1058,7 +1519,7 @@ function mountInventory(canEdit) {
             e("div", { style:{ maxWidth:720, margin:"0 auto", padding:"18px 14px 0" }},
                 e("div", { style:{ display:"flex", gap:9, marginBottom:14, flexWrap:"wrap" }},
                     e("input", { value:search, onChange:ev=>setSearch(ev.target.value), placeholder:"🔍  Search items or categories...", style:{ flex:1, minWidth:160, padding:"11px 14px", borderRadius:12, border:"1px solid rgba(255,255,255,0.08)", fontSize:14, background:"rgba(255,255,255,0.05)", color:"white", outline:"none", fontFamily:"'Inter',Arial,sans-serif" }}),
-                    e("select", { value:filter, onChange:ev=>setFilter(ev.target.value), style:{ padding:"11px 12px", borderRadius:12, border:"1px solid rgba(255,255,255,0.08)", fontSize:12, background:"#1a1a24", color:"rgba(255,255,255,0.7)", cursor:"pointer", outline:"none", fontFamily:"'Inter',Arial,sans-serif" }},
+                    e("select", { value:filter, onChange:ev=>setFilter(ev.target.value), style:{ padding:"11px 12px", borderRadius:12, border:"1px solid rgba(255,255,255,0.08)", fontSize:12, background:"#0f2350", color:"rgba(255,255,255,0.7)", cursor:"pointer", outline:"none", fontFamily:"'Inter',Arial,sans-serif" }},
                         e("option",{value:"all"},"All Items"),
                         e("option",{value:"instock"},"In Stock"),
                         e("option",{value:"low"},"Running Low (under 10)"),
@@ -1096,7 +1557,9 @@ function mountInventory(canEdit) {
                         const low = isLowStock(item);
 
                         // liquid glass card: red = finished/missing, yellow = running low, green = in stock
-                        const cardClass = "glass-card " + ((item.outOfStock || partFinished) ? "glass-red" : low ? "glass-yellow" : "glass-green");
+                        // finished items also get square corners (glass-finished) so they stand out
+                        const cardClass = "glass-card " + ((item.outOfStock || partFinished) ? "glass-red" : low ? "glass-yellow" : "glass-green")
+                                        + (item.outOfStock ? " glass-finished" : "");
 
                         const dotColor  = (item.outOfStock || partFinished) ? "#ef4444" : low ? "#facc15" : "#10b981";
                         const dotShadow = (item.outOfStock || partFinished) ? "rgba(239,68,68,0.18)" : low ? "rgba(250,204,21,0.2)" : "rgba(16,185,129,0.15)";
@@ -1206,7 +1669,7 @@ function mountInventory(canEdit) {
             ),
 
             // TOAST
-            toast && e("div", { style:{ position:"fixed", bottom:28, left:"50%", transform:"translateX(-50%)", background:"rgba(22,22,31,0.95)", backdropFilter:"blur(12px)", border:"1px solid rgba(255,255,255,0.1)", color:"white", padding:"13px 24px", borderRadius:14, fontWeight:600, fontSize:13, boxShadow:"0 8px 32px rgba(0,0,0,0.4)", zIndex:400, whiteSpace:"nowrap" }}, toast)
+            toastEl
         );
     }
 
