@@ -130,7 +130,7 @@
         #forgot-btn:hover { color: #fbbf24; text-decoration: underline; }
         /* worker PIN button: white rounded outline */
         #pin-btn {
-            display: block; margin: 16px auto 0; padding: 10px 20px;
+            display: block; margin: -6px auto 0; padding: 11px 22px;
             background: rgba(255,255,255,0.04);
             border: 1.5px solid rgba(255,255,255,0.9); border-radius: 999px;
             color: #ffffff; font-size: 13px; font-weight: 700; cursor: pointer;
@@ -378,6 +378,10 @@
         <h2>Sanka Cash &amp; Carry</h2>
         <div class="live-pill"><span class="live-dot"></span>STAFF ACCESS</div>
 
+        <!-- workers go straight to the PIN pad (no staff password); kept at the top so it's visible without scrolling -->
+        <button type="button" id="pin-btn">🔢 Worker? Use the stock PIN</button>
+        <div class="divider">or log in as staff</div>
+
         <label class="field-label" for="email-field">Staff email</label>
         <div class="pass-wrap">
             <span class="pass-icon">✉️</span>
@@ -395,7 +399,6 @@
 
         <div class="divider">or</div>
         <button class="btn view-only-btn" id="view-btn">← Back to Catalogue</button>
-        <button type="button" id="pin-btn">🔢 Worker? Use the stock PIN</button>
 
         <div class="login-footer">
             <span class="somalia-flag">★</span>
@@ -447,6 +450,11 @@ function roleOf(user) {
     return (user.email || "").toLowerCase() === PIN_EMAIL ? "pin" : "staff";
 }
 const isPinView = () => location.hash === "#pin";
+// PIN boxes are plain text fields shown as dots, not password fields, so browsers
+// don't offer the saved staff password there (or try to save the PIN over it)
+const PIN_INPUT_ATTRS = { type:"text", inputMode:"numeric", pattern:"[0-9]*", autoComplete:"off", autoCorrect:"off", autoCapitalize:"off", spellCheck:false,
+                          "data-lpignore":"true", "data-1p-ignore":"true", "data-form-type":"other" };
+const PIN_MASK = { WebkitTextSecurity:"disc" };
 // Switch between the catalogue and the stock page without adding history entries
 function goToView(view) {
     history.replaceState(history.state, "", view === "pin" ? "#pin" : location.pathname + location.search);
@@ -628,6 +636,9 @@ const DEFAULT_FLAVORS = [
 
 // Sale type options
 const SALE_TYPES = ["Loose", "Box", "Both"];
+
+// true for a usable price (a number, or a numeric string from older data)
+const isMoney = v => v !== null && v !== undefined && v !== "" && isFinite(Number(v));
 
 function calcMargin(sell, cost) {
     const s = parseFloat(sell), c = parseFloat(cost);
@@ -827,15 +838,16 @@ function mountInventory(canEdit) {
         );
     }
 
-    function ItemModal({ modal, flavors, currentImage, onClose, onSubmit }) {
+    function ItemModal({ modal, flavors, currentImage, currentSupplier, supplierNames, onClose, onSubmit }) {
         const isAdd = modal === "add";
         const [image, setImage] = useState(currentImage || null);
         const [imageChanged, setImageChanged] = useState(false);
         const [form, setForm] = useState(isAdd
-            ? { name:"", category:"", quantity:"", sellPrice:"", costPrice:"", boxQuantity:"", boxSellPrice:"", boxCostPrice:"", unitsPerBox:"", boxContent:"items", packType:"Box", looseCount:"", looseContent:"items", priceUp:false, saleType:"Loose", flavors:[] }
+            ? { name:"", category:"", supplier:"", quantity:"", sellPrice:"", costPrice:"", boxQuantity:"", boxSellPrice:"", boxCostPrice:"", unitsPerBox:"", boxContent:"items", packType:"Box", looseCount:"", looseContent:"items", priceUp:false, saleType:"Loose", flavors:[] }
             : {
                 name:      modal.item.name,
                 category:  modal.item.category  || "",
+                supplier:  currentSupplier      || "",
                 quantity:  String(modal.item.quantity),
                 sellPrice: modal.item.sellPrice  != null ? String(modal.item.sellPrice) : "",
                 costPrice: modal.item.costPrice  != null ? String(modal.item.costPrice) : "",
@@ -972,6 +984,14 @@ function mountInventory(canEdit) {
 
                 e(InputField, { label:"Item Name *",    value:form.name,     onChange:ev=>setForm({...form,name:ev.target.value}),     placeholder:"e.g. Maggi Noodles" }),
                 e(InputField, { label:"Category",       value:form.category, onChange:ev=>setForm({...form,category:ev.target.value}), placeholder:"e.g. Noodles, Sweets, Chips" }),
+                // supplier: private (staff + workers only); suggests companies already used so the spelling stays the same
+                e("div", { style:{ marginBottom:14 }},
+                    e("label", { style:S.label }, "Supplier (company you buy it from)"),
+                    e("input", { list:"supplier-options", value:form.supplier, maxLength:60, autoComplete:"off", placeholder:"e.g. Makro, Jumbo, Coca-Cola",
+                        onChange:ev=>setForm({...form,supplier:ev.target.value}), style:S.input }),
+                    e("datalist", { id:"supplier-options" }, (supplierNames || []).map(n => e("option", { key:n, value:n }))),
+                    e("div", { style:{ fontSize:11, color:"rgba(255,255,255,0.35)", marginTop:5 }}, "Customers never see this. The workers' stock page groups items by it.")
+                ),
                 // ── SALE TYPE TOGGLE ─────────────────────────────────────
                 e("div", { style:{ marginBottom:16 }},
                     e("label", { style:S.label }, "Sold As"),
@@ -1130,9 +1150,9 @@ function mountInventory(canEdit) {
         function pinField(label, value, set, hint) {
             return e("div", { style:{ marginBottom:12 }},
                 e("label", { style:S.label }, label),
-                e("input", { type:"password", inputMode:"numeric", pattern:"[0-9]*", maxLength:12, autoComplete:"new-password", value,
+                e("input", { ...PIN_INPUT_ATTRS, maxLength:12, value, "aria-label":label,
                     onChange:ev=>{ set(ev.target.value.replace(/\D/g, "")); setErr(""); },
-                    style:{ ...S.input, fontSize:16, letterSpacing:"0.2em" } }),
+                    style:{ ...S.input, ...PIN_MASK, fontSize:16, letterSpacing:"0.2em" } }),
                 hint && e("div", { style:{ fontSize:11, color:"rgba(255,255,255,0.35)", marginTop:5 }}, hint)
             );
         }
@@ -1177,7 +1197,7 @@ function mountInventory(canEdit) {
 
     // ── STOCK PAGE (#pin): workers unlock with the PIN and can only mark items
     //    finished or back in stock. Staff can open it too, and set the PIN here.
-    function StockPage({ items, images, loading, showToast }) {
+    function StockPage({ items, images, suppliers, loading, showToast }) {
         const role     = authRole;
         const unlocked = role === "pin" || role === "staff";
         const [pin,     setPin]     = useState("");
@@ -1187,6 +1207,8 @@ function mountInventory(canEdit) {
         const [filter,  setFilter]  = useState("all");
         const [sheet,   setSheet]   = useState(null);          // { mode:"finish"|"restock", item }
         const [showPin, setShowPin] = useState(false);
+        const [company, setCompany] = useState("all");         // "all", "" (no company) or a company key
+        const [denied,  setDenied]  = useState(false);         // the database refused a change
 
         async function unlock() {
             if (!/^\d{6,12}$/.test(pin)) return setPinErr("❌ The PIN is 6 to 12 numbers.");
@@ -1205,41 +1227,37 @@ function mountInventory(canEdit) {
             }
         }
 
-        function failed(err) {
-            showToast(err && /permission/i.test(err.code || err.message || "")
-                ? "⛔ Not allowed — unlock with the PIN again"
-                : "⚠️ Save failed — check your connection");
+        // a refused change shows a banner that says what the owner must do (a toast was too easy to miss)
+        function save(ref, values, doneMsg) {
+            ref.update(values).then(() => { setDenied(false); showToast(doneMsg); }, err => {
+                if (err && /permission/i.test(err.code || err.message || "")) setDenied(true);
+                else showToast("⚠️ Save failed — check your connection");
+            });
         }
         // flavorKey = the flavor's slot under items/<id>/flavors (workers can't add or remove flavors)
         function markFinished(item, flavorKey) {
             if (!db) return;
             if (flavorKey != null) {
-                const f = item.flavors[flavorKey];
-                db.ref(`items/${item.id}/flavors/${flavorKey}`).update({ outOfStock: true, quantity: 0 }).catch(failed);
-                showToast(`🔴 ${f.name} marked finished`);
+                save(db.ref(`items/${item.id}/flavors/${flavorKey}`), { outOfStock: true, quantity: 0 }, `🔴 ${item.flavors[flavorKey].name} marked finished`);
             } else {
-                db.ref("items/" + item.id).update({
+                save(db.ref("items/" + item.id), {
                     outOfStock: true,
                     quantity: 0,
                     ...(item.saleType === "Both" ? { boxQuantity: 0 } : {}),
-                }).catch(failed);
-                showToast(`🔴 "${item.name}" marked finished`);
+                }, `🔴 "${item.name}" marked finished`);
             }
             setSheet(null);
         }
         function markInStock(item, nums, flavorKey) {
             if (!db) return;
             if (flavorKey != null) {
-                const f = item.flavors[flavorKey];
-                db.ref(`items/${item.id}/flavors/${flavorKey}`).update({ outOfStock: false, quantity: nums[0] }).catch(failed);
-                showToast(`🟢 ${f.name} back in stock`);
+                save(db.ref(`items/${item.id}/flavors/${flavorKey}`), { outOfStock: false, quantity: nums[0] }, `🟢 ${item.flavors[flavorKey].name} back in stock`);
             } else {
                 const update = { outOfStock: false };
                 getUnits(item).forEach((u, i) => {
                     update[item.saleType === "Both" && u.key === "box" ? "boxQuantity" : "quantity"] = nums[i];
                 });
-                db.ref("items/" + item.id).update(update).catch(failed);
-                showToast(`🟢 "${item.name}" back in stock`);
+                save(db.ref("items/" + item.id), update, `🟢 "${item.name}" back in stock`);
             }
             setSheet(null);
         }
@@ -1251,10 +1269,10 @@ function mountInventory(canEdit) {
                     e("div", { style:{ width:60, height:60, margin:"0 auto 14px", borderRadius:18, background:"linear-gradient(135deg,#6366f1,#10b981)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:28, boxShadow:"0 8px 24px rgba(99,102,241,0.35)" }}, "🔢"),
                     e("div", { style:{ fontSize:20, fontWeight:900, color:"white" }}, "Stock Check"),
                     e("div", { style:{ fontSize:13, color:"rgba(255,255,255,0.45)", margin:"6px 0 22px", lineHeight:1.5 }}, "Enter the shop PIN to mark items finished or back in stock."),
-                    e("input", { type:"password", inputMode:"numeric", pattern:"[0-9]*", autoComplete:"off", maxLength:12, autoFocus:true, placeholder:"PIN", value:pin,
+                    e("input", { ...PIN_INPUT_ATTRS, name:"sanka-stock-pin", "aria-label":"Stock PIN", maxLength:12, autoFocus:true, placeholder:"PIN", value:pin,
                         onChange:ev=>{ setPin(ev.target.value.replace(/\D/g, "")); setPinErr(""); },
                         onKeyDown:ev=>{ if (ev.key === "Enter") unlock(); },
-                        style:{ ...S.input, textAlign:"center", fontSize:24, letterSpacing:"0.35em", padding:14, marginBottom:12 } }),
+                        style:{ ...S.input, ...PIN_MASK, textAlign:"center", fontSize:24, letterSpacing:"0.35em", padding:14, marginBottom:12 } }),
                     pinErr && e("div", { style:{ background:"rgba(239,68,68,0.1)", border:"1px solid rgba(239,68,68,0.25)", color:"#fca5a5", borderRadius:12, padding:"10px 12px", fontSize:13, fontWeight:600, marginBottom:12 }}, pinErr),
                     e("button", { type:"button", onClick:unlock, disabled:busy, style:{ width:"100%", padding:14, borderRadius:14, border:"none", background:"linear-gradient(135deg,#fbbf24,#f97316)", color:"#1a1205", fontWeight:800, fontSize:15, cursor:busy?"wait":"pointer", opacity:busy?0.7:1, fontFamily:"'Inter',Arial,sans-serif" }}, busy ? "⏳ Checking…" : "🔓 Unlock"),
                     e("button", { type:"button", onClick:()=>goToView("catalogue"), style:{ width:"100%", marginTop:10, padding:12, borderRadius:14, border:"1px solid rgba(255,255,255,0.1)", background:"transparent", color:"rgba(255,255,255,0.6)", fontWeight:700, fontSize:14, cursor:"pointer", fontFamily:"'Inter',Arial,sans-serif" }}, "← Back to Catalogue")
@@ -1264,21 +1282,41 @@ function mountInventory(canEdit) {
 
         // ── unlocked: list with a Finished / In stock switch per item ──
         const q = search.trim().toLowerCase();
+        // the company (supplier) each item comes from; "Makro" and "makro" count as the same company
+        const companyOf    = item => (suppliers && typeof suppliers[item.id] === "string" ? suppliers[item.id] : "").trim();
+        const companyNames = {};                                    // lowercase key -> name as typed
+        items.forEach(item => { const c = companyOf(item); if (c && !companyNames[c.toLowerCase()]) companyNames[c.toLowerCase()] = c; });
+        const companyKeys  = Object.keys(companyNames).sort((a, b) => companyNames[a].localeCompare(companyNames[b]));
+        const hasCompanies = companyKeys.length > 0;
+
         const rows = items.map(item => {
             const units      = getUnits(item);
             const missing    = !item.outOfStock && units.some(u => u.qty === 0);     // loose or box part finished
             // [key, flavor] pairs — the key is the flavor's slot in the database
             const flavorList = item.flavors ? Object.entries(item.flavors).filter(([, f]) => f && f.name) : [];
             const flavorsOut = item.outOfStock ? 0 : flavorList.filter(([, f]) => f.outOfStock).length;
-            return { item, units, missing, flavorList, flavorsOut, needs: item.outOfStock || missing };
+            return { item, units, missing, flavorList, flavorsOut, needs: item.outOfStock || missing, companyKey: companyOf(item).toLowerCase() };
         });
-        const counts = { all: rows.length, finished: rows.filter(r => r.needs || r.flavorsOut > 0).length, instock: rows.filter(r => !r.item.outOfStock).length };
-        const shown  = rows.filter(r => {
+        const needsRestock  = r => r.needs || r.flavorsOut > 0;
+        const activeCompany = company === "all" || company === "" || companyNames[company] ? company : "all";
+        const inCompany     = rows.filter(r => activeCompany === "all" || r.companyKey === activeCompany);
+        const counts = { all: inCompany.length, finished: inCompany.filter(needsRestock).length, instock: inCompany.filter(r => !r.item.outOfStock).length };
+        const shown  = inCompany.filter(r => {
             if (q && !(r.item.name.toLowerCase().includes(q) || (r.item.category || "").toLowerCase().includes(q))) return false;
-            if (filter === "finished") return r.needs || r.flavorsOut > 0;
+            if (filter === "finished") return needsRestock(r);
             if (filter === "instock")  return !r.item.outOfStock;
             return true;
         });
+        // one section per company (A–Z), items without a company last
+        const groups = [];
+        if (hasCompanies) {
+            const byKey = {};
+            shown.forEach(r => { (byKey[r.companyKey] = byKey[r.companyKey] || []).push(r); });
+            companyKeys.forEach(k => { if (byKey[k]) groups.push({ key:k, name:companyNames[k], rows:byKey[k] }); });
+            if (byKey[""]) groups.push({ key:"", name:null, rows:byKey[""] });
+        } else if (shown.length) {
+            groups.push({ key:"", name:null, rows:shown, plain:true });
+        }
         const hdrBtn = { background:"rgba(255,255,255,0.06)", color:"rgba(255,255,255,0.8)", border:"1px solid rgba(255,255,255,0.12)", borderRadius:10, padding:"8px 12px", fontWeight:700, fontSize:12, cursor:"pointer", whiteSpace:"nowrap", fontFamily:"'Inter',Arial,sans-serif" };
         function segStyle(active, color, idleText) {
             return { flex:1, padding:"10px 6px", borderRadius:9, border:"none", fontWeight:800, fontSize:13, fontFamily:"'Inter',Arial,sans-serif",
@@ -1300,7 +1338,7 @@ function mountInventory(canEdit) {
                         e("div", { style:{ display:"flex", gap:7, flexShrink:0 }},
                             e("button", { type:"button", onClick:()=>goToView("catalogue"), style:hdrBtn }, "← Back"),
                             role === "staff"
-                                ? e("button", { type:"button", onClick:()=>setShowPin(true), style:{ ...hdrBtn, color:"#fbbf24", borderColor:"rgba(251,191,36,0.35)" }}, "⚙️ PIN")
+                                ? e("button", { type:"button", onClick:()=>setShowPin(true), style:{ ...hdrBtn, color:"#fbbf24", borderColor:"rgba(251,191,36,0.35)" }}, "⚙️ Change PIN")
                                 : e("button", { type:"button", onClick:()=>{ if (auth) auth.signOut(); }, style:{ ...hdrBtn, color:"#f87171", borderColor:"rgba(239,68,68,0.3)" }}, "🔒 Lock")
                         )
                     ),
@@ -1309,62 +1347,105 @@ function mountInventory(canEdit) {
                         [["all","All"], ["finished","🔴 Finished"], ["instock","🟢 In stock"]].map(([k, label]) =>
                             e("button", { key:k, type:"button", onClick:()=>setFilter(k), style:{ flex:1, padding:"8px 6px", borderRadius:10, border:`1px solid ${filter===k?"rgba(251,191,36,0.6)":"rgba(255,255,255,0.08)"}`, background:filter===k?"rgba(251,191,36,0.14)":"rgba(255,255,255,0.04)", color:filter===k?"#fde68a":"rgba(255,255,255,0.55)", fontWeight:700, fontSize:12, cursor:"pointer", fontFamily:"'Inter',Arial,sans-serif" }}, `${label} ${counts[k]}`)
                         )
+                    ),
+                    // pick one company to see only what comes from there
+                    hasCompanies && e("select", { value:activeCompany, onChange:ev=>setCompany(ev.target.value), "aria-label":"Company",
+                            style:{ ...S.input, marginTop:10, background:"#0f2350", colorScheme:"dark", cursor:"pointer", fontWeight:600 } },
+                        e("option", { value:"all" }, "🏭 All companies"),
+                        companyKeys.map(k => {
+                            const inIt = rows.filter(r => r.companyKey === k);
+                            const need = inIt.filter(needsRestock).length;
+                            return e("option", { key:k, value:k }, `${companyNames[k]} (${inIt.length})` + (need ? ` · ${need} to restock` : ""));
+                        }),
+                        rows.some(r => !r.companyKey) && e("option", { value:"" }, "No company set")
                     )
                 )
             ),
 
             // list
             e("div", { style:{ maxWidth:720, margin:"0 auto", padding:"16px 14px 0", display:"flex", flexDirection:"column", gap:8 }},
+                // the database refused a change: say exactly what fixes it
+                denied && e("div", { role:"alert", style:{ background:"rgba(239,68,68,0.14)", border:"1px solid rgba(239,68,68,0.45)", borderRadius:14, padding:"12px 14px", color:"#fecaca", fontSize:13, fontWeight:600, lineHeight:1.5 }},
+                    e("div", { style:{ fontWeight:800, color:"#fca5a5", marginBottom:4 }}, "⛔ That change wasn't saved"),
+                    role === "pin"
+                        ? "This phone isn't allowed to save yet. Ask the owner to publish the latest database rules in Firebase, then open ⚙️ Change PIN and save the PIN again."
+                        : "Publish the latest database rules in Firebase (Realtime Database → Rules), then try again.",
+                    e("button", { type:"button", onClick:()=>setDenied(false), style:{ display:"block", marginTop:8, background:"rgba(255,255,255,0.08)", border:"1px solid rgba(255,255,255,0.2)", borderRadius:9, padding:"6px 14px", color:"white", fontWeight:700, fontSize:12, cursor:"pointer", fontFamily:"'Inter',Arial,sans-serif" }}, "OK")
+                ),
                 loading && e("div", { style:{ textAlign:"center", padding:"60px 20px", color:"rgba(255,255,255,0.35)", fontSize:14, fontWeight:600 }}, "⏳ Loading stock..."),
                 !loading && shown.length === 0 && e("div", { style:{ textAlign:"center", padding:"60px 20px", color:"rgba(255,255,255,0.3)", fontSize:14, fontWeight:600 }}, items.length === 0 ? "No stock has been added yet" : "No items here"),
-                !loading && shown.map(({ item, units, missing, flavorList, flavorsOut, needs }) => {
-                    const tint = (needs || flavorsOut > 0) ? "glass-red" : isLowStock(item) ? "glass-yellow" : "glass-green";
-                    const inStockActive = !needs;
-                    return e("div", { key:item.id, className:"glass-card " + tint + (item.outOfStock ? " glass-finished" : ""), style:{ padding:12 }},
-                        e("div", { style:{ display:"flex", alignItems:"center", gap:11, marginBottom:10 }},
-                            images[item.id]
-                                ? e("img", { src:images[item.id], alt:"", draggable:false, decoding:"async", loading:"lazy", style:{ width:46, height:46, borderRadius:10, objectFit:"cover", flexShrink:0, background:"#fff", opacity:item.outOfStock?0.45:1, filter:item.outOfStock?"grayscale(1)":"none" }})
-                                : e("div", { style:{ width:46, height:46, borderRadius:10, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:20, background:"rgba(255,255,255,0.06)" }}, "📦"),
-                            e("div", { style:{ flex:1, minWidth:0 }},
-                                e("div", { style:{ fontWeight:700, fontSize:15, color:item.outOfStock?"rgba(255,255,255,0.45)":"white", textDecoration:item.outOfStock?"line-through":"none", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}, item.name),
-                                e("div", { style:{ display:"flex", gap:5, flexWrap:"wrap", marginTop:5 }},
-                                    units.map(u => e("span", { key:u.key, style:{ fontSize:11, fontWeight:700, padding:"2px 8px", borderRadius:999, background:u.qty===0?"rgba(239,68,68,0.15)":"rgba(255,255,255,0.08)", color:u.qty===0?"#fca5a5":"rgba(255,255,255,0.75)" }},
-                                        `${u.label} · ${u.qty === 0 ? "finished" : (u.qty || 0)}`))
+                !loading && groups.map(g => e(React.Fragment, { key:"g-" + g.key },
+                    // company heading: name + how many items, and how many need restocking
+                    !g.plain && e("div", { style:{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, margin:"12px 2px 0" }},
+                        e("div", { style:{ display:"flex", alignItems:"center", gap:8, minWidth:0 }},
+                            e("span", { style:{ fontSize:16 }}, g.name ? "🏭" : "📦"),
+                            e("span", { style:{ fontSize:14, fontWeight:900, color:"white", letterSpacing:"0.03em", textTransform:"uppercase", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}, g.name || "No company set")
+                        ),
+                        (n => e("span", { style:{ fontSize:11, fontWeight:700, whiteSpace:"nowrap", color:n ? "#fca5a5" : "rgba(255,255,255,0.45)" }},
+                            `${g.rows.length} item${g.rows.length === 1 ? "" : "s"}` + (n ? ` · ${n} to restock` : "")))(g.rows.filter(needsRestock).length)
+                    ),
+                    g.rows.map(({ item, units, missing, flavorList, flavorsOut, needs }) => {
+                        const tint = (needs || flavorsOut > 0) ? "glass-red" : isLowStock(item) ? "glass-yellow" : "glass-green";
+                        const inStockActive = !needs;
+                        return e("div", { key:item.id, className:"glass-card " + tint + (item.outOfStock ? " glass-finished" : ""), style:{ padding:12 }},
+                            e("div", { style:{ display:"flex", alignItems:"center", gap:11, marginBottom:10 }},
+                                images[item.id]
+                                    ? e("img", { src:images[item.id], alt:"", draggable:false, decoding:"async", loading:"lazy", style:{ width:46, height:46, borderRadius:10, objectFit:"cover", flexShrink:0, background:"#fff", opacity:item.outOfStock?0.45:1, filter:item.outOfStock?"grayscale(1)":"none" }})
+                                    : e("div", { style:{ width:46, height:46, borderRadius:10, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:20, background:"rgba(255,255,255,0.06)" }}, "📦"),
+                                e("div", { style:{ flex:1, minWidth:0 }},
+                                    e("div", { style:{ fontWeight:700, fontSize:15, color:item.outOfStock?"rgba(255,255,255,0.45)":"white", textDecoration:item.outOfStock?"line-through":"none", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}, item.name),
+                                    e("div", { style:{ display:"flex", gap:5, flexWrap:"wrap", marginTop:5 }},
+                                        units.map(u => e("span", { key:u.key, style:{ fontSize:11, fontWeight:700, padding:"2px 8px", borderRadius:999, background:u.qty===0?"rgba(239,68,68,0.15)":"rgba(255,255,255,0.08)", color:u.qty===0?"#fca5a5":"rgba(255,255,255,0.75)" }},
+                                            `${u.label} · ${u.qty === 0 ? "finished" : (u.qty || 0)}`))
+                                    )
                                 )
+                            ),
+                            // flavors: tap one to mark it finished / back in stock (no adding or removing here)
+                            flavorList.length > 0 && e("div", { style:{ marginBottom:10 }},
+                                e("div", { style:{ fontSize:10, fontWeight:700, color:"rgba(255,255,255,0.45)", letterSpacing:"0.08em", textTransform:"uppercase", marginBottom:6 }}, "🎨 Flavors · tap one to change it"),
+                                e("div", { style:{ display:"flex", flexWrap:"wrap", gap:6 }},
+                                    flavorList.map(([key, f]) => {
+                                        const out = !!f.outOfStock;
+                                        return e("button", { key, type:"button", title:out ? "Mark in stock" : "Mark finished",
+                                            onClick:()=>setSheet({ mode:out ? "restock" : "finish", item, flavorKey:key }),
+                                            style:{ display:"inline-flex", alignItems:"center", gap:6, padding:"6px 11px", borderRadius:999, cursor:"pointer", fontSize:12, fontWeight:700, fontFamily:"'Inter',Arial,sans-serif",
+                                                    border:`1px solid ${out ? "rgba(239,68,68,0.5)" : "rgba(16,185,129,0.4)"}`,
+                                                    background:out ? "rgba(239,68,68,0.16)" : "rgba(16,185,129,0.12)",
+                                                    color:out ? "#fca5a5" : "#6ee7b7" }},
+                                            e("span", { style:{ width:7, height:7, borderRadius:"50%", background:out ? "#ef4444" : "#10b981", flexShrink:0 }}),
+                                            f.name,
+                                            e("span", { style:{ fontSize:10, fontWeight:600, opacity:0.85 }}, out ? "· finished" : `· ${f.quantity || 0} left`)
+                                        );
+                                    })
+                                )
+                            ),
+                            e("div", { style:{ display:"flex", gap:5, background:"rgba(0,0,0,0.22)", borderRadius:12, padding:4 }},
+                                e("button", { type:"button", disabled:item.outOfStock, "aria-pressed":item.outOfStock, onClick:()=>setSheet({ mode:"finish", item }), style:segStyle(item.outOfStock, "#dc2626", "#fca5a5") },
+                                    item.outOfStock ? "🔴 Finished" : "🔴 Mark finished"),
+                                e("button", { type:"button", disabled:inStockActive, "aria-pressed":inStockActive, onClick:()=>setSheet({ mode:"restock", item }), style:segStyle(inStockActive, "#059669", "#6ee7b7") },
+                                    inStockActive ? "✅ In stock" : missing ? "✅ Restock" : "✅ Mark in stock")
                             )
-                        ),
-                        // flavors: tap one to mark it finished / back in stock (no adding or removing here)
-                        flavorList.length > 0 && e("div", { style:{ marginBottom:10 }},
-                            e("div", { style:{ fontSize:10, fontWeight:700, color:"rgba(255,255,255,0.45)", letterSpacing:"0.08em", textTransform:"uppercase", marginBottom:6 }}, "🎨 Flavors · tap one to change it"),
-                            e("div", { style:{ display:"flex", flexWrap:"wrap", gap:6 }},
-                                flavorList.map(([key, f]) => {
-                                    const out = !!f.outOfStock;
-                                    return e("button", { key, type:"button", title:out ? "Mark in stock" : "Mark finished",
-                                        onClick:()=>setSheet({ mode:out ? "restock" : "finish", item, flavorKey:key }),
-                                        style:{ display:"inline-flex", alignItems:"center", gap:6, padding:"6px 11px", borderRadius:999, cursor:"pointer", fontSize:12, fontWeight:700, fontFamily:"'Inter',Arial,sans-serif",
-                                                border:`1px solid ${out ? "rgba(239,68,68,0.5)" : "rgba(16,185,129,0.4)"}`,
-                                                background:out ? "rgba(239,68,68,0.16)" : "rgba(16,185,129,0.12)",
-                                                color:out ? "#fca5a5" : "#6ee7b7" }},
-                                        e("span", { style:{ width:7, height:7, borderRadius:"50%", background:out ? "#ef4444" : "#10b981", flexShrink:0 }}),
-                                        f.name,
-                                        e("span", { style:{ fontSize:10, fontWeight:600, opacity:0.85 }}, out ? "· finished" : `· ${f.quantity || 0} left`)
-                                    );
-                                })
-                            )
-                        ),
-                        e("div", { style:{ display:"flex", gap:5, background:"rgba(0,0,0,0.22)", borderRadius:12, padding:4 }},
-                            e("button", { type:"button", disabled:item.outOfStock, "aria-pressed":item.outOfStock, onClick:()=>setSheet({ mode:"finish", item }), style:segStyle(item.outOfStock, "#dc2626", "#fca5a5") },
-                                item.outOfStock ? "🔴 Finished" : "🔴 Mark finished"),
-                            e("button", { type:"button", disabled:inStockActive, "aria-pressed":inStockActive, onClick:()=>setSheet({ mode:"restock", item }), style:segStyle(inStockActive, "#059669", "#6ee7b7") },
-                                inStockActive ? "✅ In stock" : missing ? "✅ Restock" : "✅ Mark in stock")
-                        )
-                    );
-                })
+                        );
+                    })
+                ))
             ),
 
             sheet   && e(StockSheet,  { key:sheet.mode + sheet.item.id + (sheet.flavorKey || ""), sheet, onClose:()=>setSheet(null), onFinish:markFinished, onRestock:markInStock }),
             showPin && e(PinSettings, { onClose:()=>setShowPin(false), showToast })
         );
+    }
+
+    // Listens to a private part of the database. If the read is refused (e.g. the login
+    // hadn't reached the database yet), it tries again a few times. Returns the stop function.
+    function listenPrivate(path, onValue) {
+        const ref = db.ref(path);
+        let stopped = false, tries = 0, timer = null;
+        const onVal = snap => onValue(snap.val() || {});
+        const listen = () => ref.on("value", onVal, () => {
+            if (!stopped && ++tries <= 5) timer = setTimeout(listen, 800 * tries);
+        });
+        listen();
+        return () => { stopped = true; clearTimeout(timer); ref.off("value", onVal); };
     }
 
     // ── MAIN APP ─────────────────────────────────────────────────────────────
@@ -1382,6 +1463,14 @@ function mountInventory(canEdit) {
         const [images,        setImages]        = useState({});
         const [viewImage,     setViewImage]     = useState(null);
         const [view,          setView]          = useState(isPinView() ? "pin" : "catalogue");
+        const [suppliers,     setSuppliers]     = useState({});      // itemId -> company (staff + workers only)
+        const [costs,         setCosts]         = useState({});      // itemId -> { costPrice, boxCostPrice } (staff only)
+        const [costsLoaded,   setCostsLoaded]   = useState(false);
+        const costMoveTried = React.useRef(false);
+
+        // private parts of the database: suppliers (staff + PIN workers) and cost prices (staff only)
+        useEffect(() => (db && authRole !== "guest") ? listenPrivate("itemSuppliers", setSuppliers) : undefined, []);
+        useEffect(() => (db && authRole === "staff") ? listenPrivate("itemCosts", v => { setCosts(v); setCostsLoaded(true); }) : undefined, []);
 
         // "#pin" in the address opens the worker stock page
         useEffect(() => {
@@ -1415,6 +1504,26 @@ function mountInventory(canEdit) {
             return () => { itemsRef.off(); flavorsRef.off(); };
         }, []);
 
+        // Staff only, once per visit: cost prices still kept in the public item are copied to the
+        // private /itemCosts and removed from the item, all in one update (all or nothing)
+        useEffect(() => {
+            if (!db || authRole !== "staff" || loading || !costsLoaded || costMoveTried.current) return;
+            const updates = {};
+            items.forEach(it => {
+                ["costPrice", "boxCostPrice"].forEach(k => {
+                    if (it[k] === undefined || it[k] === null) return;
+                    const val = typeof it[k] === "number" ? it[k] : parseFloat(it[k]);
+                    if (isNaN(val) || val < 0) return;                       // leave anything odd where it is
+                    const kept = costs[it.id] ? costs[it.id][k] : undefined;
+                    if (typeof kept !== "number") updates[`itemCosts/${it.id}/${k}`] = val;
+                    updates[`items/${it.id}/${k}`] = null;
+                });
+            });
+            if (!Object.keys(updates).length) return;
+            costMoveTried.current = true;
+            db.ref().update(updates).then(() => showToast("🔒 Cost prices are now private"), () => {});
+        }, [items, costs, costsLoaded, loading]);
+
         function showToast(msg) { setToast(msg); setTimeout(()=>setToast(null), 3000); }
         function writeFailed(err) {
             showToast(err && /permission/i.test(err.code || err.message || "")
@@ -1434,11 +1543,11 @@ function mountInventory(canEdit) {
                 category:   form.category.trim(),
                 quantity:   qty,
                 sellPrice:  form.sellPrice ? parseFloat(form.sellPrice) : null,
-                costPrice:  form.costPrice ? parseFloat(form.costPrice) : null,
+                costPrice:  null,               // cost prices are private: kept in /itemCosts, never in the public item
                 // box stock/prices only used when sold as "Both" (a "Box"-only item uses the fields above)
                 boxQuantity:  isBoth ? boxQty : null,
                 boxSellPrice: isBoth && form.boxSellPrice ? parseFloat(form.boxSellPrice) : null,
-                boxCostPrice: isBoth && form.boxCostPrice ? parseFloat(form.boxCostPrice) : null,
+                boxCostPrice: null,
                 unitsPerBox:  form.saleType !== "Loose" && parseInt(form.unitsPerBox) > 0 ? parseInt(form.unitsPerBox) : null,
                 boxContent:   form.saleType !== "Loose" ? (form.boxContent || "items") : null,
                 packType:     form.saleType !== "Loose" ? (form.packType || "Box") : null,
@@ -1451,20 +1560,45 @@ function mountInventory(canEdit) {
                 flavors:    form.flavors.length > 0 ? form.flavors : null,
             };
             if (!db) return showToast("⚠️ No database — upload to GitHub first");
-            let itemId;
-            if (modal === "add") {
-                const ref = db.ref("items").push();
-                itemId = ref.key;
-                ref.set({ ...base, createdAt: Date.now() }).catch(writeFailed);
-                showToast(`✅ "${base.name}" added`);
-            } else {
-                itemId = modal.item.id;
-                db.ref("items/" + itemId).update(base).catch(writeFailed);
-                showToast(`✏️ "${base.name}" updated`);
-            }
+            const isAdd  = modal === "add";
+            const itemId = isAdd ? db.ref("items").push().key : modal.item.id;
+            const costPrice    = form.costPrice ? parseFloat(form.costPrice) : null;
+            const boxCostPrice = isBoth && form.boxCostPrice ? parseFloat(form.boxCostPrice) : null;
+            const privateCosts = (costPrice != null || boxCostPrice != null)
+                ? { ...(costPrice != null ? { costPrice } : {}), ...(boxCostPrice != null ? { boxCostPrice } : {}) }
+                : null;
+            // Only touch cost prices when they were changed in the form. (If the private prices were
+            // still loading when the form opened, its cost boxes were blank: saving must not wipe them.)
+            const num = v => (v === undefined || v === null || v === "") ? null : parseFloat(v);
+            const costsChanged = isAdd
+                || costPrice    !== num(modal.item.costPrice)
+                || boxCostPrice !== (modal.item.saleType === "Both" ? num(modal.item.boxCostPrice) : null);
+            if (!costsChanged) { delete base.costPrice; delete base.boxCostPrice; }
+            // the item and its private cost prices are saved in one update: all or nothing
+            const updates = {};
+            if (isAdd) updates["items/" + itemId] = { ...base, createdAt: Date.now() };
+            else Object.keys(base).forEach(k => { updates[`items/${itemId}/${k}`] = base[k]; });
+            if (costsChanged) updates["itemCosts/" + itemId] = privateCosts;
+            db.ref().update(updates).catch(err => {
+                if (!(err && /permission/i.test(err.code || err.message || ""))) return writeFailed(err);
+                // the new rules aren't published yet: save the old way (costs in the item) so nothing is lost
+                const legacy = { ...base, ...(costsChanged ? { costPrice, boxCostPrice } : {}) };
+                (isAdd ? db.ref("items/" + itemId).set({ ...legacy, createdAt: Date.now() }) : db.ref("items/" + itemId).update(legacy))
+                    .then(() => showToast("⚠️ Saved — publish the new database rules to make cost prices private"), writeFailed);
+            });
+            showToast(isAdd ? `✅ "${base.name}" added` : `✏️ "${base.name}" updated`);
             if (photo && photo.imageChanged) {
                 const imgRef = db.ref("itemImages/" + itemId);
                 (photo.image ? imgRef.set(photo.image) : imgRef.remove()).catch(writeFailed);
+            }
+            // supplier is kept in /itemSuppliers (private), not in the public item
+            const supplier = (form.supplier || "").trim().slice(0, 60);
+            if (supplier !== (suppliers[itemId] || "").trim()) {
+                const supRef = db.ref("itemSuppliers/" + itemId);
+                (supplier ? supRef.set(supplier) : supRef.remove()).catch(err => showToast(
+                    err && /permission/i.test(err.code || err.message || "")
+                        ? "⛔ Supplier not saved — publish the new database rules first"
+                        : "⚠️ Supplier not saved — check your connection"));
             }
             setModal(null);
         }
@@ -1484,6 +1618,8 @@ function mountInventory(canEdit) {
             if (!deleteConfirm || !db) return;
             db.ref("items/" + deleteConfirm.id).remove().catch(writeFailed);
             if (images[deleteConfirm.id]) db.ref("itemImages/" + deleteConfirm.id).remove().catch(writeFailed);
+            if (suppliers[deleteConfirm.id]) db.ref("itemSuppliers/" + deleteConfirm.id).remove().catch(writeFailed);
+            if (costs[deleteConfirm.id])     db.ref("itemCosts/" + deleteConfirm.id).remove().catch(writeFailed);
             showToast(`🗑️ "${deleteConfirm.name}" deleted`);
             setDeleteConfirm(null);
         }
@@ -1496,13 +1632,22 @@ function mountInventory(canEdit) {
 
         const toastEl = toast && e("div", { style:{ position:"fixed", bottom:28, left:"50%", transform:"translateX(-50%)", background:"rgba(22,22,31,0.95)", backdropFilter:"blur(12px)", border:"1px solid rgba(255,255,255,0.1)", color:"white", padding:"13px 24px", borderRadius:14, fontWeight:600, fontSize:13, boxShadow:"0 8px 32px rgba(0,0,0,0.4)", zIndex:400, whiteSpace:"nowrap" }}, toast);
 
+        // company names already in use (one spelling each), for the item form's suggestions
+        const supplierNames = Array.from(new Map(
+            Object.values(suppliers)
+                .filter(s => typeof s === "string" && s.trim())
+                .map(s => [s.trim().toLowerCase(), s.trim()])
+        ).values()).sort((a, b) => a.localeCompare(b));
+
         // worker stock page (sanka.co.za/#pin)
         if (view === "pin") return e(React.Fragment, null,
-            e(StockPage, { items, images, loading, showToast }),
+            e(StockPage, { items, images, suppliers, loading, showToast }),
             toastEl
         );
 
-        const filtered = items.filter(item => {
+        // staff see each item with its private cost prices filled in (older items may still carry their own)
+        const listItems = canEdit ? items.map(it => costs[it.id] ? { ...it, ...costs[it.id] } : it) : items;
+        const filtered  = listItems.filter(item => {
             const m = item.name.toLowerCase().includes(search.toLowerCase()) ||
                       (item.category||"").toLowerCase().includes(search.toLowerCase());
             if (!m) return false;
@@ -1546,7 +1691,7 @@ function mountInventory(canEdit) {
                             ? e("div", { style:{ display:"flex", gap:7 }},
                                 e("button", { onClick:()=>goToView("pin"), title:"Worker stock page & PIN", style:{ background:"rgba(255,255,255,0.06)", color:"rgba(255,255,255,0.7)", border:"1px solid rgba(255,255,255,0.1)", borderRadius:10, padding:"8px 10px", fontWeight:700, fontSize:11, cursor:"pointer" }}, "🔢"),
                                 e("button", { onClick:()=>setShowFlavorMgr(true), title:"Manage flavors", style:{ background:"rgba(255,255,255,0.06)", color:"rgba(255,255,255,0.7)", border:"1px solid rgba(255,255,255,0.1)", borderRadius:10, padding:"8px 12px", fontWeight:700, fontSize:11, cursor:"pointer" }}, "🎨"),
-                                e("button", { onClick:()=>setModal("add"), style:{ background:"linear-gradient(135deg,#f59e0b,#f97316)", color:"#1a1a2e", border:"none", borderRadius:10, padding:"8px 14px", fontWeight:800, fontSize:12, cursor:"pointer", boxShadow:"0 4px 12px rgba(245,158,11,0.25)" }}, "+ Add"),
+                                e("button", { onClick:()=>setModal("add"), style:{ background:"linear-gradient(135deg,#f59e0b,#f97316)", color:"#1a1a2e", border:"none", borderRadius:10, padding:"8px 14px", fontWeight:800, fontSize:12, cursor:"pointer", whiteSpace:"nowrap", boxShadow:"0 4px 12px rgba(245,158,11,0.25)" }}, "+ Add"),
                                 e("button", { onClick:()=>{ if (window.confirm("Log out of editor mode?")) logout(); }, title:"Log out", style:{ background:"rgba(239,68,68,0.1)", color:"#f87171", border:"1px solid rgba(239,68,68,0.25)", borderRadius:10, padding:"8px 12px", fontWeight:700, fontSize:12, cursor:"pointer" }}, "⎋")
                               )
                             : authRole === "pin"
@@ -1652,9 +1797,9 @@ function mountInventory(canEdit) {
                                                 u.per > 0 && e("span", { style:{ fontSize:10, fontWeight:700, color:"rgba(255,255,255,0.85)", background:"rgba(255,255,255,0.08)", border:"1px solid rgba(255,255,255,0.15)", borderRadius:999, padding:"1px 8px", whiteSpace:"nowrap" }}, insideLabel(u.per, u.perContent) + " inside"),
                                                 e("span", { style:{ fontSize:11, fontWeight:(done||uLow)?700:500, color:done?"#f87171":uLow?"#fde047":"rgba(255,255,255,0.55)" }}, done ? "Finished" : `Qty ${u.qty}${uLow?" ⚠️":""}`),
                                                 // sell price — visible to all
-                                                u.sell != null && e("span", { style:{ fontSize:12, fontWeight:800, color:"#34d399" }}, "R"+u.sell.toFixed(2)),
+                                                isMoney(u.sell) && e("span", { style:{ fontSize:12, fontWeight:800, color:"#34d399" }}, "R"+Number(u.sell).toFixed(2)),
                                                 // cost + margin — editors only
-                                                canEdit && u.cost != null && e("span", { style:{ fontSize:10, fontWeight:700, color:"#a5b4fc" }}, "cost R"+u.cost.toFixed(2)),
+                                                canEdit && isMoney(u.cost) && e("span", { style:{ fontSize:10, fontWeight:700, color:"#a5b4fc" }}, "cost R"+Number(u.cost).toFixed(2)),
                                                 canEdit && m && e("span", { style:{ fontSize:10, fontWeight:700, color:parseFloat(m)>=20?"#34d399":"#fbbf24" }}, m+"%")
                                             );
                                         })
@@ -1695,7 +1840,9 @@ function mountInventory(canEdit) {
             ),
 
             // MODALS
-            modal         && e(ItemModal,     { modal, flavors, currentImage: modal !== "add" ? images[modal.item.id] : null, onClose:()=>setModal(null), onSubmit:handleSubmit }),
+            modal         && e(ItemModal,     { modal, flavors, currentImage: modal !== "add" ? images[modal.item.id] : null,
+                                                currentSupplier: modal !== "add" ? suppliers[modal.item.id] : "", supplierNames,
+                                                onClose:()=>setModal(null), onSubmit:handleSubmit }),
 
             // full-size photo viewer
             viewImage && e("div", { onClick:()=>setViewImage(null), style:{ position:"fixed", inset:0, background:"rgba(0,0,0,0.85)", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", zIndex:350, padding:20, cursor:"zoom-out" }},
