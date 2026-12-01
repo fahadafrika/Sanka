@@ -1284,6 +1284,7 @@ function mountInventory(canEdit) {
         const [sheet,   setSheet]   = useState(null);          // { mode:"finish"|"restock", item }
         const [showPin, setShowPin] = useState(false);
         const [company, setCompany] = useState("all");         // "all", "" (no company) or a company key
+        const [pickerOpen, setPickerOpen] = useState(false);   // the company drop-down list
         const [denied,  setDenied]  = useState(false);         // the database refused a change
 
         async function unlock() {
@@ -1406,6 +1407,26 @@ function mountInventory(canEdit) {
             if (filter === "instock")  return !r.finished;
             return true;
         });
+
+        // how a set of items stands: fully finished / something finished (a flavor or loose/box part) / in stock
+        const statusOf = list => ({
+            fin:  list.filter(r => r.finished).length,
+            part: list.filter(r => !r.finished && needsRestock(r)).length,
+            ok:   list.filter(r => !needsRestock(r)).length,
+        });
+        const pill = (text, bg, fg) => e("span", { style:{ fontSize:11, fontWeight:800, padding:"3px 8px", borderRadius:999, background:bg, color:fg, whiteSpace:"nowrap" }}, text);
+        const RED = ["rgba(239,68,68,0.18)", "#fca5a5"], ORANGE = ["rgba(249,115,22,0.18)", "#fdba74"], GREEN = ["rgba(16,185,129,0.16)", "#6ee7b7"];
+        // the drop-down list: every company, plus items that have no company yet
+        const companyOptions = [["all", "All companies"]]
+            .concat(companyKeys.map(k => [k, companyNames[k]]))
+            .concat(rows.some(r => r.companyKeys.length === 0) ? [["", "No company set"]] : []);
+        const companyLabel = k => k === "all" ? "All companies" : k === "" ? "No company set" : companyNames[k];
+        // one company picked: its items sorted by how they stand; otherwise one plain list
+        const sections = (hasCompanies && activeCompany !== "all")
+            ? [ { key:"fin",  title:"🔴 Finished",                            color:RED[1],    rows:shown.filter(r => r.finished) },
+                { key:"part", title:"🟠 Something finished (a flavor or part)", color:ORANGE[1], rows:shown.filter(r => !r.finished && needsRestock(r)) },
+                { key:"ok",   title:"🟢 In stock",                            color:GREEN[1],  rows:shown.filter(r => !needsRestock(r)) } ].filter(s => s.rows.length)
+            : [ { key:"all", title:null, rows:shown } ];
         const hdrBtn = { background:"rgba(255,255,255,0.06)", color:"rgba(255,255,255,0.8)", border:"1px solid rgba(255,255,255,0.12)", borderRadius:10, padding:"8px 12px", fontWeight:700, fontSize:12, cursor:"pointer", whiteSpace:"nowrap", fontFamily:"'Inter',Arial,sans-serif" };
         function segStyle(active, color, idleText) {
             return { flex:1, padding:"10px 6px", borderRadius:9, border:"none", fontWeight:800, fontSize:13, fontFamily:"'Inter',Arial,sans-serif",
@@ -1437,23 +1458,38 @@ function mountInventory(canEdit) {
                             e("button", { key:k, type:"button", onClick:()=>setFilter(k), style:{ flex:1, padding:"8px 6px", borderRadius:10, border:`1px solid ${filter===k?"rgba(251,191,36,0.6)":"rgba(255,255,255,0.08)"}`, background:filter===k?"rgba(251,191,36,0.14)":"rgba(255,255,255,0.04)", color:filter===k?"#fde68a":"rgba(255,255,255,0.55)", fontWeight:700, fontSize:12, cursor:"pointer", fontFamily:"'Inter',Arial,sans-serif" }}, `${label} ${counts[k]}`)
                         )
                     ),
-                    // companies: tap one to see everything you can buy there (red number = how many need restocking)
-                    hasCompanies && e("div", { style:{ display:"flex", flexWrap:"wrap", gap:6, marginTop:10 }},
-                        [["all", "🏭 All companies"]]
-                            .concat(companyKeys.map(k => [k, companyNames[k]]))
-                            .concat(rows.some(r => r.companyKeys.length === 0) ? [["", "No company"]] : [])
-                            .map(([k, label]) => {
+                    // company drop-down: tap to open a small list you can scroll, pick a company to see what it sells
+                    hasCompanies && e("div", { style:{ position:"relative", marginTop:10 }},
+                        e("button", { type:"button", onClick:()=>setPickerOpen(!pickerOpen), "aria-haspopup":"listbox", "aria-expanded":pickerOpen,
+                                style:{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, padding:"11px 14px", borderRadius:12, cursor:"pointer", fontFamily:"'Inter',Arial,sans-serif",
+                                        border:"1.5px solid rgba(255,255,255,0.85)", background:"rgba(255,255,255,0.08)", color:"white", fontSize:14, fontWeight:800, textAlign:"left" }},
+                            e("span", { style:{ overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}, "🏭 " + companyLabel(activeCompany)),
+                            e("span", { style:{ display:"flex", alignItems:"center", gap:6, flexShrink:0 }},
+                                (s => s.fin + s.part > 0 && pill(`🔴 ${s.fin + s.part}`, ...RED))(statusOf(inCompany)),
+                                e("span", { style:{ fontSize:13, opacity:0.8, display:"inline-block", transition:"transform 0.2s", transform:pickerOpen ? "rotate(180deg)" : "none" }}, "▼"))
+                        ),
+                        // tap anywhere else to close
+                        pickerOpen && e("div", { onClick:()=>setPickerOpen(false), style:{ position:"fixed", inset:0, zIndex:150 }}),
+                        pickerOpen && e("div", { role:"listbox", style:{ position:"absolute", top:"calc(100% + 6px)", left:0, right:0, zIndex:160, maxHeight:"min(320px, 55vh)", overflowY:"auto", overscrollBehavior:"contain",
+                                background:"#0d1f4a", border:"1px solid rgba(255,255,255,0.18)", borderRadius:14, boxShadow:"0 18px 44px rgba(0,0,0,0.55)", padding:6 }},
+                            companyOptions.map(([k, label]) => {
                                 const on   = activeCompany === k;
                                 const list = rows.filter(r => atCompany(r, k));
-                                const need = list.filter(needsRestock).length;
-                                return e("button", { key:"c-" + k, type:"button", onClick:()=>setCompany(k), "aria-pressed":on,
-                                        style:{ flexShrink:0, display:"inline-flex", alignItems:"center", gap:6, padding:"7px 12px", borderRadius:999, cursor:"pointer", whiteSpace:"nowrap", fontSize:12, fontWeight:700, fontFamily:"'Inter',Arial,sans-serif",
-                                                border:`1.5px solid ${on ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.14)"}`, background:on ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.04)", color:on ? "white" : "rgba(255,255,255,0.65)" }},
-                                    label,
-                                    e("span", { style:{ fontSize:11, opacity:0.7 }}, list.length),
-                                    need > 0 && e("span", { title:"to restock", style:{ fontSize:10, fontWeight:800, color:"white", background:"#dc2626", borderRadius:999, padding:"1px 6px" }}, need)
+                                const s    = statusOf(list);
+                                return e("button", { key:"o-" + k, type:"button", role:"option", "aria-selected":on, onClick:()=>{ setCompany(k); setPickerOpen(false); },
+                                        style:{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, padding:"10px 12px", marginBottom:2, borderRadius:10, border:"none", cursor:"pointer",
+                                                background:on ? "rgba(255,255,255,0.12)" : "transparent", color:"white", fontFamily:"'Inter',Arial,sans-serif", textAlign:"left" }},
+                                    e("span", { style:{ minWidth:0 }},
+                                        e("div", { style:{ fontSize:14, fontWeight:800, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}, (on ? "✓ " : "") + label),
+                                        e("div", { style:{ fontSize:11, color:"rgba(255,255,255,0.5)", marginTop:2 }}, `${list.length} item${list.length === 1 ? "" : "s"}`)
+                                    ),
+                                    e("span", { style:{ display:"flex", gap:4, flexShrink:0 }},
+                                        s.fin  > 0 && pill(`🔴 ${s.fin}`, ...RED),
+                                        s.part > 0 && pill(`🟠 ${s.part}`, ...ORANGE),
+                                        pill(`🟢 ${s.ok}`, ...GREEN))
                                 );
                             })
+                        )
                     )
                 )
             ),
@@ -1473,63 +1509,73 @@ function mountInventory(canEdit) {
                 // staff: explain where companies come from until the first one is added
                 !loading && !hasCompanies && role === "staff" && items.length > 0 && e("div", { style:{ background:"rgba(251,191,36,0.08)", border:"1px solid rgba(251,191,36,0.3)", borderRadius:14, padding:"12px 14px", color:"#fde68a", fontSize:13, fontWeight:600, lineHeight:1.5 }},
                     "🏭 No companies yet. Edit an item (✏️), and under “Where to buy it” tick or add the companies that sell it, e.g. Makro and Pick n Pay. Workers can then tap a company here to see what to buy there."),
-                // one company picked: heading with what they sell and how much needs restocking
-                !loading && hasCompanies && activeCompany !== "all" && e("div", { style:{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, margin:"2px 2px 0" }},
-                    e("div", { style:{ display:"flex", alignItems:"center", gap:8, minWidth:0 }},
-                        e("span", { style:{ fontSize:16 }}, activeCompany ? "🏭" : "📦"),
-                        e("span", { style:{ fontSize:14, fontWeight:900, color:"white", letterSpacing:"0.03em", textTransform:"uppercase", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }},
-                            activeCompany ? companyNames[activeCompany] + " sells" : "No company set")
+                // one company picked: what it sells, and how those items stand right now
+                !loading && hasCompanies && activeCompany !== "all" && (s => e("div", { style:{ background:"rgba(255,255,255,0.05)", border:"1px solid rgba(255,255,255,0.14)", borderRadius:14, padding:"12px 14px" }},
+                    e("div", { style:{ display:"flex", alignItems:"center", gap:8, marginBottom:6 }},
+                        e("span", { style:{ fontSize:18 }}, activeCompany ? "🏭" : "📦"),
+                        e("span", { style:{ fontSize:15, fontWeight:900, color:"white", letterSpacing:"0.03em", textTransform:"uppercase", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}, companyLabel(activeCompany))
                     ),
-                    (n => e("span", { style:{ fontSize:11, fontWeight:700, whiteSpace:"nowrap", color:n ? "#fca5a5" : "rgba(255,255,255,0.45)" }},
-                        `${inCompany.length} item${inCompany.length === 1 ? "" : "s"}` + (n ? ` · ${n} to restock` : "")))(inCompany.filter(needsRestock).length)
-                ),
-                !loading && shown.map(({ item, units, finished, missing, flavorList, flavorsOut, needs, companyKeys: itemCompanyKeys }) => {
-                    const tint = (needs || flavorsOut > 0) ? "glass-red" : isLowStock(item) ? "glass-yellow" : "glass-green";
-                    const inStockActive = !needs;
-                    return e("div", { key:item.id, className:"glass-card " + tint + (finished ? " glass-finished" : ""), style:{ padding:12 }},
-                        e("div", { style:{ display:"flex", alignItems:"center", gap:11, marginBottom:10 }},
-                            images[item.id]
-                                ? e("img", { src:images[item.id], alt:"", draggable:false, decoding:"async", loading:"lazy", style:{ width:46, height:46, borderRadius:10, objectFit:"cover", flexShrink:0, background:"#fff", opacity:finished?0.45:1, filter:finished?"grayscale(1)":"none" }})
-                                : e("div", { style:{ width:46, height:46, borderRadius:10, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:20, background:"rgba(255,255,255,0.06)" }}, "📦"),
-                            e("div", { style:{ flex:1, minWidth:0 }},
-                                e("div", { style:{ fontWeight:700, fontSize:15, color:finished?"rgba(255,255,255,0.45)":"white", textDecoration:finished?"line-through":"none", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}, item.name),
-                                // each way it's sold: how many are left, and the selling price in bold
-                                e("div", { style:{ display:"flex", gap:5, flexWrap:"wrap", marginTop:5 }},
-                                    units.map(u => e("span", { key:u.key, style:{ display:"inline-flex", alignItems:"center", gap:6, fontSize:11, fontWeight:700, padding:"3px 9px", borderRadius:999, background:u.qty===0?"rgba(239,68,68,0.15)":"rgba(255,255,255,0.08)", color:u.qty===0?"#fca5a5":"rgba(255,255,255,0.75)" }},
-                                        `${u.label} · ${u.qty === 0 ? "finished" : (u.qty || 0) + " left"}`,
-                                        isMoney(u.sell) && e("b", { style:{ fontSize:13, fontWeight:900, color:"#34d399" }}, "R" + Number(u.sell).toFixed(2))))
-                                ),
-                                // where to buy it
-                                itemCompanyKeys.length > 0 && e("div", { style:{ fontSize:11, fontWeight:600, color:"rgba(251,191,36,0.85)", marginTop:6 }}, "🏭 " + itemCompanyKeys.map(k => companyNames[k]).join(" · "))
+                    e("div", { style:{ fontSize:12, color:"rgba(255,255,255,0.6)", marginBottom:8 }},
+                        activeCompany ? `Sells ${inCompany.length} of your item${inCompany.length === 1 ? "" : "s"}:` : `${inCompany.length} item${inCompany.length === 1 ? " has" : "s have"} no company yet:`),
+                    e("div", { style:{ display:"flex", gap:6, flexWrap:"wrap" }},
+                        pill(`🔴 ${s.fin} finished`, ...RED),
+                        s.part > 0 && pill(`🟠 ${s.part} something finished`, ...ORANGE),
+                        pill(`🟢 ${s.ok} in stock`, ...GREEN))
+                ))(statusOf(inCompany)),
+                !loading && sections.map(sec => e(React.Fragment, { key:"s-" + sec.key },
+                    // section heading when a company is picked: Finished / Something finished / In stock
+                    sec.title && e("div", { style:{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, margin:"10px 2px 0", fontSize:13, fontWeight:900, color:sec.color, letterSpacing:"0.02em" }},
+                        e("span", null, sec.title),
+                        e("span", { style:{ fontSize:11, fontWeight:700, color:"rgba(255,255,255,0.45)", whiteSpace:"nowrap" }}, `${sec.rows.length} item${sec.rows.length === 1 ? "" : "s"}`)
+                    ),
+                    sec.rows.map(({ item, units, finished, missing, flavorList, flavorsOut, needs, companyKeys: itemCompanyKeys }) => {
+                        const tint = (needs || flavorsOut > 0) ? "glass-red" : isLowStock(item) ? "glass-yellow" : "glass-green";
+                        const inStockActive = !needs;
+                        return e("div", { key:item.id, className:"glass-card " + tint + (finished ? " glass-finished" : ""), style:{ padding:12 }},
+                            e("div", { style:{ display:"flex", alignItems:"center", gap:11, marginBottom:10 }},
+                                images[item.id]
+                                    ? e("img", { src:images[item.id], alt:"", draggable:false, decoding:"async", loading:"lazy", style:{ width:46, height:46, borderRadius:10, objectFit:"cover", flexShrink:0, background:"#fff", opacity:finished?0.45:1, filter:finished?"grayscale(1)":"none" }})
+                                    : e("div", { style:{ width:46, height:46, borderRadius:10, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:20, background:"rgba(255,255,255,0.06)" }}, "📦"),
+                                e("div", { style:{ flex:1, minWidth:0 }},
+                                    e("div", { style:{ fontWeight:700, fontSize:15, color:finished?"rgba(255,255,255,0.45)":"white", textDecoration:finished?"line-through":"none", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}, item.name),
+                                    // each way it's sold: how many are left, and the selling price in bold
+                                    e("div", { style:{ display:"flex", gap:5, flexWrap:"wrap", marginTop:5 }},
+                                        units.map(u => e("span", { key:u.key, style:{ display:"inline-flex", alignItems:"center", gap:6, fontSize:11, fontWeight:700, padding:"3px 9px", borderRadius:999, background:u.qty===0?"rgba(239,68,68,0.15)":"rgba(255,255,255,0.08)", color:u.qty===0?"#fca5a5":"rgba(255,255,255,0.75)" }},
+                                            `${u.label} · ${u.qty === 0 ? "finished" : (u.qty || 0) + " left"}`,
+                                            isMoney(u.sell) && e("b", { style:{ fontSize:13, fontWeight:900, color:"#34d399" }}, "R" + Number(u.sell).toFixed(2))))
+                                    ),
+                                    // where to buy it
+                                    itemCompanyKeys.length > 0 && e("div", { style:{ fontSize:11, fontWeight:600, color:"rgba(251,191,36,0.85)", marginTop:6 }}, "🏭 " + itemCompanyKeys.map(k => companyNames[k]).join(" · "))
+                                )
+                            ),
+                            // flavors: tap one to mark it finished / back in stock (no adding or removing here)
+                            flavorList.length > 0 && e("div", { style:{ marginBottom:10 }},
+                                e("div", { style:{ fontSize:10, fontWeight:700, color:"rgba(255,255,255,0.45)", letterSpacing:"0.08em", textTransform:"uppercase", marginBottom:6 }}, "🎨 Flavors · tap one to change it"),
+                                e("div", { style:{ display:"flex", flexWrap:"wrap", gap:6 }},
+                                    flavorList.map(([key, f]) => {
+                                        const out = !!f.outOfStock;
+                                        return e("button", { key, type:"button", title:out ? "Mark in stock" : "Mark finished",
+                                            onClick:()=>setSheet({ mode:out ? "restock" : "finish", item, flavorKey:key }),
+                                            style:{ display:"inline-flex", alignItems:"center", gap:6, padding:"6px 11px", borderRadius:999, cursor:"pointer", fontSize:12, fontWeight:700, fontFamily:"'Inter',Arial,sans-serif",
+                                                    border:`1px solid ${out ? "rgba(239,68,68,0.5)" : "rgba(16,185,129,0.4)"}`,
+                                                    background:out ? "rgba(239,68,68,0.16)" : "rgba(16,185,129,0.12)",
+                                                    color:out ? "#fca5a5" : "#6ee7b7" }},
+                                            e("span", { style:{ width:7, height:7, borderRadius:"50%", background:out ? "#ef4444" : "#10b981", flexShrink:0 }}),
+                                            f.name,
+                                            e("span", { style:{ fontSize:10, fontWeight:600, opacity:0.85 }}, out ? "· finished" : `· ${f.quantity || 0} left`)
+                                        );
+                                    })
+                                )
+                            ),
+                            e("div", { style:{ display:"flex", gap:5, background:"rgba(0,0,0,0.22)", borderRadius:12, padding:4 }},
+                                e("button", { type:"button", disabled:finished, "aria-pressed":finished, onClick:()=>setSheet({ mode:"finish", item }), style:segStyle(finished, "#dc2626", "#fca5a5") },
+                                    finished ? "🔴 Finished" : "🔴 Mark finished"),
+                                e("button", { type:"button", disabled:inStockActive, "aria-pressed":inStockActive, onClick:()=>setSheet({ mode:"restock", item }), style:segStyle(inStockActive, "#059669", "#6ee7b7") },
+                                    inStockActive ? "✅ In stock" : missing ? "✅ Restock" : "✅ Mark in stock")
                             )
-                        ),
-                        // flavors: tap one to mark it finished / back in stock (no adding or removing here)
-                        flavorList.length > 0 && e("div", { style:{ marginBottom:10 }},
-                            e("div", { style:{ fontSize:10, fontWeight:700, color:"rgba(255,255,255,0.45)", letterSpacing:"0.08em", textTransform:"uppercase", marginBottom:6 }}, "🎨 Flavors · tap one to change it"),
-                            e("div", { style:{ display:"flex", flexWrap:"wrap", gap:6 }},
-                                flavorList.map(([key, f]) => {
-                                    const out = !!f.outOfStock;
-                                    return e("button", { key, type:"button", title:out ? "Mark in stock" : "Mark finished",
-                                        onClick:()=>setSheet({ mode:out ? "restock" : "finish", item, flavorKey:key }),
-                                        style:{ display:"inline-flex", alignItems:"center", gap:6, padding:"6px 11px", borderRadius:999, cursor:"pointer", fontSize:12, fontWeight:700, fontFamily:"'Inter',Arial,sans-serif",
-                                                border:`1px solid ${out ? "rgba(239,68,68,0.5)" : "rgba(16,185,129,0.4)"}`,
-                                                background:out ? "rgba(239,68,68,0.16)" : "rgba(16,185,129,0.12)",
-                                                color:out ? "#fca5a5" : "#6ee7b7" }},
-                                        e("span", { style:{ width:7, height:7, borderRadius:"50%", background:out ? "#ef4444" : "#10b981", flexShrink:0 }}),
-                                        f.name,
-                                        e("span", { style:{ fontSize:10, fontWeight:600, opacity:0.85 }}, out ? "· finished" : `· ${f.quantity || 0} left`)
-                                    );
-                                })
-                            )
-                        ),
-                        e("div", { style:{ display:"flex", gap:5, background:"rgba(0,0,0,0.22)", borderRadius:12, padding:4 }},
-                            e("button", { type:"button", disabled:finished, "aria-pressed":finished, onClick:()=>setSheet({ mode:"finish", item }), style:segStyle(finished, "#dc2626", "#fca5a5") },
-                                finished ? "🔴 Finished" : "🔴 Mark finished"),
-                            e("button", { type:"button", disabled:inStockActive, "aria-pressed":inStockActive, onClick:()=>setSheet({ mode:"restock", item }), style:segStyle(inStockActive, "#059669", "#6ee7b7") },
-                                inStockActive ? "✅ In stock" : missing ? "✅ Restock" : "✅ Mark in stock")
-                        )
-                    );
-                })
+                        );
+                    })
+                ))
             ),
 
             sheet   && e(StockSheet,  { key:sheet.mode + sheet.item.id + (sheet.flavorKey || ""), sheet, onClose:()=>setSheet(null), onFinish:markFinished, onRestock:markInStock }),
